@@ -4,6 +4,9 @@ import { useRef, useEffect, useState } from "react";
 import { Particles } from "@/components/site/Particles";
 import skFranceLogo from "@/assets/skfrance logo.png";
 import skffmeLogo from "@/assets/skffme logo.png";
+import skFrancePhoto1 from "@/assets/skfrance-photo-1.jpg";
+import skFrancePhoto2 from "@/assets/skfrance-photo-2.jpg";
+import skFrancePhoto3 from "@/assets/skfrance-photo-3.jpg";
 
 export const Route = createFileRoute("/global-presence")({
   head: () => ({
@@ -187,7 +190,7 @@ function ConnectionLines() {
 interface GlobalCardProps {
   logo: string;
   logoAlt: string;
-  title: string;
+  title: string | React.ReactNode;
   description1: string;
   description2: string;
   location: string;
@@ -196,19 +199,23 @@ interface GlobalCardProps {
   accentColor: string;
   glowColor: string;
   variants: Variants;
+  websiteUrl?: string;
+  photos?: string[];
 }
 
 function GlobalCard({
   logo, logoAlt, title, description1, description2,
-  location, country, flagEmoji, accentColor, glowColor, variants,
+  location, country, flagEmoji, accentColor, glowColor, variants, websiteUrl, photos,
 }: GlobalCardProps) {
+  const hasPhotos = photos && photos.length >= 3;
+
   return (
     <motion.div
       variants={variants}
       initial="hidden"
       whileInView="visible"
       viewport={{ once: true, margin: "-80px" }}
-      whileHover={{ y: -10, transition: { duration: 0.4, ease: "easeOut" as const } }}
+      whileHover={{ y: -6, transition: { duration: 0.4, ease: "easeOut" as const } }}
       className="relative flex flex-col rounded-[2rem] overflow-hidden"
       style={{
         background: "rgba(255,255,255,0.62)",
@@ -233,65 +240,115 @@ function GlobalCard({
         transition={{ duration: 0.4 }}
       />
 
-      <div className="relative z-10 flex flex-col flex-1 p-10 md:p-12">
-        {/* Logo and Thin Line */}
-        <div className="mb-8 flex flex-col items-center">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.7, delay: 0.3 }}
-          >
-            <img
-              src={logo}
-              alt={logoAlt}
-              className="h-16 w-auto max-w-[200px] object-contain mb-4"
-              loading="lazy"
-              style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.10))" }}
-            />
-          </motion.div>
-          <motion.div
-            className="h-[1px] rounded-full"
-            style={{ background: `linear-gradient(to right, transparent, ${accentColor}, transparent)` }}
-            initial={{ width: 0 }}
-            whileInView={{ width: 64 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8, delay: 0.4 }}
-          />
-        </div>
+      <div className="relative z-10 p-8 sm:p-10 md:p-12">
+        <div className={hasPhotos ? "grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr] gap-8 md:gap-10 items-center" : "flex flex-col flex-1"}>
+          
+          {/* Left Column: Content */}
+          <div className="flex flex-col flex-1">
+            {/* Logo and Thin Line */}
+            <div className="mb-8 flex flex-col items-center lg:items-start">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.7, delay: 0.3 }}
+              >
+                <img
+                  src={logo}
+                  alt={logoAlt}
+                  className="h-16 w-auto max-w-[200px] object-contain mb-4"
+                  loading="lazy"
+                  style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.10))" }}
+                />
+              </motion.div>
+              <motion.div
+                className="h-[1px] rounded-full"
+                style={{ background: `linear-gradient(to right, transparent, ${accentColor}, transparent)` }}
+                initial={{ width: 0 }}
+                whileInView={{ width: 64 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.8, delay: 0.4 }}
+              />
+            </div>
 
-        {/* Title */}
-        <h2 className="text-3xl md:text-4xl font-display font-light text-charcoal mb-5 leading-tight">
-          {title}
-        </h2>
+            {/* Title */}
+            <h2
+              className="text-3xl md:text-4xl font-bold mb-5 leading-tight tracking-[0.04em] text-center lg:text-left"
+              style={{ fontFamily: "'Playfair Display', 'Bodoni MT', 'Didot', Georgia, serif" }}
+            >
+              {title}
+            </h2>
 
-        {/* Description */}
-        <div className="space-y-4 text-grey font-light leading-[1.85] text-[15px] flex-1">
-          <p>{description1}</p>
-          <p>{description2}</p>
-        </div>
+            {/* Description */}
+            <div className="space-y-4 text-grey font-light leading-[1.85] text-[15px] flex-1 text-center lg:text-left">
+              <p>{description1}</p>
+              <p>{description2}</p>
+            </div>
 
-        {/* Location + Learn More */}
-        <div className="mt-10 pt-6 border-t border-gray-100/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <svg width="14" height="18" viewBox="0 0 14 18" fill="none" aria-hidden="true">
-              <path d="M7 0C3.13 0 0 3.13 0 7c0 5.25 7 11 7 11s7-5.75 7-11c0-3.87-3.13-7-7-7zm0 9.5C5.62 9.5 4.5 8.38 4.5 7S5.62 4.5 7 4.5 9.5 5.62 9.5 7 8.38 9.5 7 9.5z"
-                fill={accentColor} opacity="0.85" />
-            </svg>
-            <span className="text-sm font-medium text-charcoal tracking-wide">{location}</span>
+            {/* Location + Website URL (if any) */}
+            <div className="mt-8 pt-6 border-t border-gray-100/80 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <svg width="14" height="18" viewBox="0 0 14 18" fill="none" aria-hidden="true">
+                  <path d="M7 0C3.13 0 0 3.13 0 7c0 5.25 7 11 7 11s7-5.75 7-11c0-3.87-3.13-7-7-7zm0 9.5C5.62 9.5 4.5 8.38 4.5 7S5.62 4.5 7 4.5 9.5 5.62 9.5 7 8.38 9.5 7 9.5z"
+                    fill={accentColor} opacity="0.85" />
+                </svg>
+                <span className="text-sm font-medium text-charcoal tracking-wide">{location}</span>
+              </div>
+              {websiteUrl && (
+                <a
+                  href={websiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs sm:text-sm font-medium tracking-wide transition-all duration-300 hover:underline underline-offset-4"
+                  style={{ color: accentColor }}
+                >
+                  {websiteUrl}
+                </a>
+              )}
+            </div>
           </div>
-          <motion.a
-            href="#"
-            className="group inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] transition-colors duration-300"
-            style={{ color: accentColor }}
-            whileHover={{ x: 4 }}
-            transition={{ duration: 0.25 }}
-          >
-            Learn More
-            <motion.span
-              className="transition-transform duration-300 group-hover:translate-x-1"
-            >→</motion.span>
-          </motion.a>
+
+          {/* Right Column: 3 Uniform Theme-Blended SK FRANCE Photos */}
+          {hasPhotos && (
+            <div className="relative flex flex-col gap-3 p-3.5 sm:p-4 rounded-[1.75rem] overflow-hidden max-w-[380px] mx-auto lg:max-w-none w-full"
+              style={{
+                background: "rgba(255, 255, 255, 0.45)",
+                backdropFilter: "blur(16px)",
+                WebkitBackdropFilter: "blur(16px)",
+                border: "1px solid rgba(255, 255, 255, 0.7)",
+                boxShadow: "0 10px 30px rgba(244, 140, 167, 0.08)",
+              }}
+            >
+              {/* Subtle atmospheric warm background glow */}
+              <div
+                className="absolute inset-0 pointer-events-none rounded-[1.75rem]"
+                style={{
+                  background: "radial-gradient(circle at 50% 50%, rgba(244,140,167,0.16) 0%, transparent 75%)",
+                }}
+              />
+
+              {/* 3 Photos with EXACT same visual size, aspect ratio, and consistent spacing */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
+                {[photos[1], photos[2], photos[0]].map((photoSrc, idx) => (
+                  <motion.div
+                    key={idx}
+                    className="relative overflow-hidden rounded-xl border border-white/80 shadow-[0_4px_16px_rgba(244,140,167,0.10)] group aspect-[16/10] w-full"
+                    whileHover={{ scale: 1.02 }}
+                    transition={{ duration: 0.35, ease: "easeOut" }}
+                  >
+                    <img
+                      src={photoSrc}
+                      alt={`SK FRANCE Photo ${idx + 1}`}
+                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/15 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          )}
+
         </div>
       </div>
     </motion.div>
@@ -326,7 +383,7 @@ function CardConnector() {
         <motion.div
           className="w-px bg-gradient-to-b from-[#F48CA7] via-[#F48CA7] to-transparent"
           initial={{ height: 0 }}
-          whileInView={{ height: 80 }}
+          whileInView={{ height: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 1.2, delay: 0.7 }}
         />
@@ -441,14 +498,19 @@ function GlobalPresence() {
           </p>
         </motion.div>
 
-        {/* Cards grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-6 lg:gap-4 items-start mb-20">
+        {/* Single-column vertical layout */}
+        <div className="flex flex-col items-center max-w-5xl mx-auto gap-8 md:gap-10 mb-20">
           {/* SK FRANCE Card */}
-          <div id="france">
+          <div id="france" className="w-full">
             <GlobalCard
               logo={skFranceLogo}
               logoAlt="SK FRANCE Logo"
-              title="SK FRANCE"
+              title={
+                <span>
+                  <span className="text-[#111111]">SK </span>
+                  <span className="text-[#E52E2D]">FRANCE</span>
+                </span>
+              }
               description1="SK FRANCE is an associate of S. Kushalchand & Co. and SK Flavours & Fragrances, with roots dating back to 1922. Based in Grasse, France, the company brings together expertise in perfumery, aroma chemicals, food ingredients and essential oils."
               description2="Its R&D presence in Grasse strengthens our connection to the world's renowned fragrance capital. With a strong commitment to quality, creativity and performance, SK FRANCE contributes to developing refined fragrance solutions for global markets."
               location="Grasse, France"
@@ -457,20 +519,25 @@ function GlobalPresence() {
               accentColor="#E85D75"
               glowColor="rgba(232,93,117,0.22)"
               variants={cardLeft}
+              websiteUrl="https://skushalchand.com/"
+              photos={[skFrancePhoto1, skFrancePhoto2, skFrancePhoto3]}
             />
           </div>
 
           {/* Connector */}
-          <div className="hidden lg:block pt-40">
-            <CardConnector />
-          </div>
+          <CardConnector />
 
           {/* SKFFME Card */}
-          <div id="skffme">
+          <div id="skffme" className="w-full">
             <GlobalCard
               logo={skffmeLogo}
               logoAlt="SKFFME Logo"
-              title="SKFFME"
+              title={
+                <span>
+                  <span className="text-[#111111]">SKFF</span>
+                  <span className="text-[#E52E2D]">ME</span>
+                </span>
+              }
               description1="SKFFME represents SKFF's growing presence in the Gulf region, with its sales office located in Sharjah, United Arab Emirates. Established to strengthen our international reach, SKFFME connects our flavour and fragrance expertise with customers across the Middle East."
               description2="With a focus on quality, responsiveness and customer partnership, it supports SKFF's vision of delivering reliable sensory solutions to diverse global markets."
               location="Sharjah, United Arab Emirates"

@@ -11,7 +11,21 @@ import qcLab from "@/assets/qc-lab.jpg";
 import applicationLab from "@/assets/application-lab.jpg";
 import rdLab from "@/assets/rd-lab.jpg";
 import productionPlant from "@/assets/production-plant.jpg";
-import certificationsBanner from "@/assets/certifications-banner.png";
+import certGmp from "@/assets/cert-gmp.png";
+import certIso9001 from "@/assets/cert-iso9001.png";
+import certIso22000 from "@/assets/cert-iso22000.png";
+import certHaccp from "@/assets/cert-haccp.png";
+import certHalal from "@/assets/cert-halal.png";
+import certSme from "@/assets/cert-sme.png";
+
+const certificates = [
+  { name: "GMP – Good Manufacturing Practice", img: certGmp },
+  { name: "ISO 9001:2015 Quality Management System", img: certIso9001 },
+  { name: "ISO 22000:2018 Food Safety Management", img: certIso22000 },
+  { name: "HACCP Certified", img: certHaccp },
+  { name: "HALAL Certified", img: certHalal },
+  { name: "SME Certified for Quality Excellence", img: certSme },
+];
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -258,13 +272,13 @@ function About() {
       </section>
 
       {/* ════════════════════════════════════════════════════════════════
-          SECTION 6 — Certifications (Full-Width Clean Banner Image)
+          SECTION 6 — Certifications (3x2 Desktop Grid with Authentic Client Images)
           ════════════════════════════════════════════════════════════════ */}
-      <section id="certifications" className="py-[60px] relative overflow-hidden" style={{ background: "linear-gradient(135deg, #FFFFFF 0%, #FFF9F7 100%)" }}>
+      <section id="certifications" className="py-20 relative overflow-hidden" style={{ background: "linear-gradient(135deg, #FFFFFF 0%, #FFF9F7 100%)" }}>
         <Particles count={8} />
         <div className="mx-auto max-w-[1200px] px-6 relative z-10">
           <Reveal>
-            <div className="text-center max-w-2xl mx-auto mb-10">
+            <div className="text-center max-w-2xl mx-auto mb-14">
               <motion.span
                 className="inline-block eyebrow tracking-[0.25em] text-[#E85D75] uppercase font-semibold text-xs"
                 initial={{ opacity: 0, y: 10 }}
@@ -285,26 +299,33 @@ function About() {
             </div>
           </Reveal>
 
-          <Reveal delay={0.15}>
-            <motion.div
-              className="mx-auto max-w-[1100px] overflow-hidden rounded-[1.75rem] bg-white p-3 md:p-5"
-              style={{
-                border: "1px solid rgba(244,140,167,0.18)",
-                boxShadow: "0 8px 40px rgba(244,140,167,0.10)",
-              }}
-              whileHover={{
-                boxShadow: "0 16px 60px rgba(244,140,167,0.22)",
-                transition: { duration: 0.4 },
-              }}
-            >
-              <img
-                src={certificationsBanner}
-                alt="SKFF Globally Recognized Quality Certifications — GMP, ISO 9001:2015, ISO 22000:2018, HACCP, HALAL, SME"
-                loading="lazy"
-                className="w-full h-auto object-contain rounded-[1.25rem] block"
-              />
-            </motion.div>
-          </Reveal>
+          {/* 3x2 Responsive CSS Grid (3 per row on desktop, 2 per row on tablet, 1 per row on mobile) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 max-w-[1100px] mx-auto">
+            {certificates.map((cert, index) => (
+              <Reveal key={cert.name} delay={0.08 * index}>
+                <motion.div
+                  className="group relative flex items-center justify-center rounded-[1.5rem] bg-white p-6 sm:p-8 h-48 sm:h-52 overflow-hidden transition-all duration-400"
+                  style={{
+                    border: "1px solid rgba(244,140,167,0.18)",
+                    boxShadow: "0 8px 30px rgba(244,140,167,0.08)",
+                  }}
+                  whileHover={{
+                    y: -4,
+                    boxShadow: "0 16px 40px rgba(244,140,167,0.18)",
+                    borderColor: "rgba(244,140,167,0.4)",
+                    transition: { duration: 0.35, ease: "easeOut" },
+                  }}
+                >
+                  <img
+                    src={cert.img}
+                    alt={cert.name}
+                    loading="lazy"
+                    className="max-h-full max-w-full object-contain transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
+                </motion.div>
+              </Reveal>
+            ))}
+          </div>
         </div>
       </section>
     </>

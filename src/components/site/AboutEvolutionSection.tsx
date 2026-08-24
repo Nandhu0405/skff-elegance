@@ -26,8 +26,14 @@ const timelineMilestones = [
   {
     year: "2001",
     title: "",
-    boldText: "75,000 sq.ft",
-    subText: " Manufacturing Facility established in Boisar",
+    boldText: "SK Flavours & Fragrances",
+    subText: " manufacturing facility established in Industrial Estate, Andheri, Mumbai",
+  },
+  {
+    year: "2012",
+    title: "",
+    boldText: "75,000 sq.ft.",
+    subText: " manufacturing facility established in Boisar",
   },
   {
     year: "2017",
@@ -42,10 +48,16 @@ const timelineMilestones = [
     subText: " established in Grasse, France",
   },
   {
-    year: "Today",
+    year: "2021",
     title: "",
-    boldText: "Global leader",
-    subText: " in world-class Flavours & Fragrances",
+    boldText: "SKFF Middle East LLC",
+    subText: " established in Sharjah",
+  },
+  {
+    year: "2025",
+    title: "",
+    boldText: "Laboratory",
+    subText: " established in Sharjah",
   },
 ];
 

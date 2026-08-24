@@ -3,9 +3,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import timeline1922 from "@/assets/timeline-1922.png";
 import timeline1960 from "@/assets/timeline-1960.png";
 import logoSkf from "@/assets/logoskf.png";
+import applicationLab from "@/assets/application-lab.jpg";
 import productionPlant from "@/assets/production-plant.jpg";
 import rdLab from "@/assets/rd-lab.jpg";
 import grasseFrance from "@/assets/grasse-france.jpg";
+import skffmeLogo from "@/assets/skffme logo.png";
+import labFacility from "@/assets/lab-facility.jpg";
 
 export interface Milestone {
   year: string;
@@ -21,40 +24,49 @@ export interface Milestone {
 export const milestones: Milestone[] = [
   {
     year: "1922",
-    title: "Establishment of S. Kushalchand in Kolkata",
+    title: "Founded as S. Kushalchand in Kolkata",
     subtitle: "Roots of Natural Aroma Trade",
     description: "Founded as a traditional merchant house in Kolkata, establishing early roots in natural aroma trade.",
     detailedDescription: "Founded in 1922 as S. Kushalchand in Kolkata, our journey began with sourcing natural botanicals, essential oils, and aromatic raw materials. Over the decades, our commitment to purity, authenticity, and relationships with master cultivators laid the foundation for four generations of sensory innovation.",
     img: timeline1922,
-    alt: "Establishment of S. Kushalchand in Kolkata",
+    alt: "Founded as S. Kushalchand in Kolkata",
   },
   {
     year: "1960",
-    title: "Shift of Operations to Mumbai",
-    subtitle: "Expanding Industrial Footprint",
-    description: "Relocated core corporate operations to Mumbai to expand industrial footprint and supply chain network.",
+    title: "Operations Shifted to Mumbai",
+    subtitle: "Expanding Market Presence",
+    description: "Operations shifted to Mumbai to expand market presence and supply chain network.",
     detailedDescription: "In 1960, core corporate and commercial operations were strategically relocated to Mumbai, the economic nerve center of India. This pivotal transition enabled rapid expansion across industrial supply chains, establishing direct partnerships with consumer goods manufacturers and pioneering custom formulation capabilities.",
     img: timeline1960,
-    alt: "Shift of Operations to Mumbai",
+    alt: "Operations shifted to Mumbai to expand market presence",
   },
   {
     year: "1988",
     title: "Formation of SKFF (INDIA) PVT. LTD.",
-    subtitle: "Official Corporate Identity",
-    description: "Official formation of SKFF to focus on high-purity industrial flavour and fragrance formulations.",
-    detailedDescription: "1988 marked the official incorporation of SKFF (INDIA) PVT. LTD. as a specialized enterprise. Combining traditional botanical craftsmanship with modern industrial technology, SKFF established modern production protocols for food-grade flavours and fine fragrance compounds.",
+    subtitle: "Official Industrial Establishment",
+    description: "SKFF officially established for industrial manufacturing of high-purity flavour and fragrance formulations.",
+    detailedDescription: "1988 marked the official incorporation of SKFF (INDIA) PVT. LTD. as a specialized industrial manufacturing enterprise. Combining traditional botanical craftsmanship with modern technology, SKFF established standardized production protocols for food-grade flavours and fine fragrance compounds.",
     img: logoSkf,
-    alt: "Formation of SKFF (INDIA) PVT. LTD.",
+    alt: "SKFF officially established for industrial manufacturing",
     isLogo: true,
   },
   {
     year: "2001",
-    title: "Manufacturing Facility Established at Boisar",
-    subtitle: "75,000 sq. ft. State-of-the-Art Infrastructure",
-    description: "75,000 sq.ft state-of-the-art manufacturing facility.",
-    detailedDescription: "Commissioned in 2001, our 75,000 sq. ft. eco-conscious manufacturing plant in Boisar features dedicated, isolated suites for flavours and fragrances. Built with GMP compliance and automated dosing technology, it ensures total elimination of cross-contamination and uncompromised batch-to-batch consistency.",
+    title: "SK Flavours & Fragrances Facility Established",
+    subtitle: "Industrial Estate, Andheri, Mumbai",
+    description: "SK Flavours & Fragrances manufacturing facility established in Industrial Estate, Andheri, Mumbai.",
+    detailedDescription: "Established in 2001, our manufacturing facility in Laxmi Industrial Estate, Andheri, Mumbai expanded SKFF's specialized production capabilities, providing modern compounding suites and application labs to meet growing industrial demand.",
+    img: applicationLab,
+    alt: "SK Flavours & Fragrances manufacturing facility established in Industrial Estate, Andheri, Mumbai",
+  },
+  {
+    year: "2012",
+    title: "75,000 sq.ft. Manufacturing Facility",
+    subtitle: "State-of-the-Art Plant at Boisar",
+    description: "75,000 sq.ft. manufacturing facility established in Boisar.",
+    detailedDescription: "Established in 2012, our 75,000 sq. ft. eco-conscious manufacturing plant in Boisar features dedicated, isolated suites for flavours and fragrances. Built with GMP compliance and automated dosing technology, it ensures total elimination of cross-contamination and uncompromised batch-to-batch consistency.",
     img: productionPlant,
-    alt: "Manufacturing Facility Established at Boisar",
+    alt: "75,000 sq.ft. manufacturing facility established in Boisar",
   },
   {
     year: "2017",
@@ -69,10 +81,29 @@ export const milestones: Milestone[] = [
     year: "2018",
     title: "SK France Established in Grasse",
     subtitle: "Connecting with the Perfume Capital of the World",
-    description: "Expansion into the perfume capital of the world.",
+    description: "SK France established in Grasse, France.",
     detailedDescription: "In 2018, SK France was established in Grasse, France—the historic cradle of international perfumery. This global presence bridges European creative perfumery with our Asian manufacturing excellence, sourcing rare natural extracts directly from Grasse fields.",
     img: grasseFrance,
-    alt: "SK France Established in Grasse",
+    alt: "SK France established in Grasse, France",
+  },
+  {
+    year: "2021",
+    title: "SKFF Middle East LLC Established in Sharjah",
+    subtitle: "Middle East Regional Operations",
+    description: "SKFF Middle East LLC established in Sharjah.",
+    detailedDescription: "In 2021, SKFF Middle East LLC was established in Sharjah to serve the rapidly expanding Middle Eastern and African markets with bespoke fragrance blends and specialized flavour creations.",
+    img: skffmeLogo,
+    alt: "SKFF Middle East LLC established in Sharjah",
+    isLogo: true,
+  },
+  {
+    year: "2025",
+    title: "Laboratory Established in Sharjah",
+    subtitle: "Regional Application & Sensory Testing Lab",
+    description: "Laboratory established in Sharjah.",
+    detailedDescription: "In 2025, SKFF established a dedicated analytical, application, and sensory testing laboratory in Sharjah to provide localized technical support and rapid prototyping for regional partners.",
+    img: labFacility,
+    alt: "Laboratory established in Sharjah",
   },
 ];
 

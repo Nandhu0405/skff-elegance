@@ -11,7 +11,21 @@ import qcLab from "@/assets/qc-lab.jpg";
 import applicationLab from "@/assets/application-lab.jpg";
 import rdLab from "@/assets/rd-lab.jpg";
 import productionPlant from "@/assets/production-plant.jpg";
-import certificationsBanner from "@/assets/certifications-banner.png";
+import certGmp from "@/assets/cert-gmp.png";
+import certIso9001 from "@/assets/cert-iso9001.png";
+import certIso22000 from "@/assets/cert-iso22000.png";
+import certHaccp from "@/assets/cert-haccp.png";
+import certHalal from "@/assets/cert-halal.png";
+import certSme from "@/assets/cert-sme.png";
+
+const certificates = [
+  { name: "GMP – Good Manufacturing Practice", img: certGmp },
+  { name: "ISO 9001:2015 Quality Management System", img: certIso9001 },
+  { name: "ISO 22000:2018 Food Safety Management", img: certIso22000 },
+  { name: "HACCP Certified", img: certHaccp },
+  { name: "HALAL Certified", img: certHalal },
+  { name: "SME Certified for Quality Excellence", img: certSme },
+];
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -83,39 +97,30 @@ const commitments = [
 function About() {
   return (
     <>
-      {/* ════════════════════════════════════════════════════════════════
-          SECTION 1 — Hero Section (Company Introduction + Image)
-          ════════════════════════════════════════════════════════════════ */}
       <div id="overview">
         <WhoWeAre />
       </div>
 
-      {/* ════════════════════════════════════════════════════════════════
-          SECTION 2 & 3 — Our Journey (Video + Timeline)
-          ════════════════════════════════════════════════════════════════ */}
       <div id="evolution">
         <AboutEvolutionSection />
         <EvolutionTimeline />
       </div>
 
-      {/* ════════════════════════════════════════════════════════════════
-          SECTION 4 — Our Commitments (Vision, Passion, Integrity, Innovation)
-          ════════════════════════════════════════════════════════════════ */}
-      <section id="commitments" className="py-24 relative overflow-hidden" style={{ background: "linear-gradient(135deg, #FFFBF9 0%, #FFF5F7 100%)" }}>
-        <Particles count={12} />
-        {/* Gradient blob */}
-        <div className="absolute top-0 right-0 w-96 h-96 rounded-full pointer-events-none animate-blob-delay-2" style={{ background: "radial-gradient(circle, rgba(244,140,167,0.12) 0%, transparent 70%)", filter: "blur(60px)" }} />
-        <div className="container-luxury relative z-10">
+      <section id="commitments" className="py-24 relative overflow-hidden" style={{ background: "linear-gradient(135deg, #FFFDFB 0%, #FFF5F2 100%)" }}>
+        <Particles count={10} />
+        <div className="mx-auto max-w-[1200px] px-6 relative z-10">
           <Reveal>
-            <div className="text-center max-w-2xl mx-auto">
+            <div className="text-center max-w-2xl mx-auto mb-16">
               <motion.span
-                className="inline-block eyebrow tracking-[0.3em] text-[#E85D75] uppercase font-semibold text-xs"
+                className="inline-block eyebrow tracking-[0.25em] text-[#E85D75] uppercase font-semibold text-xs"
                 initial={{ opacity: 0, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6 }}
-              >OUR COMMITMENTS</motion.span>
-              <h2 className="text-display mt-4">The principles that guide our work.</h2>
+              >CORE PILLARS</motion.span>
+              <h2 className="text-3xl md:text-4xl lg:text-5xl font-display font-light text-charcoal mt-2">
+                Our Commitments
+              </h2>
               <motion.div
                 className="h-[2px] w-0 mx-auto rounded-full mt-4"
                 style={{ background: "linear-gradient(to right, transparent, #F48CA7, transparent)" }}
@@ -126,37 +131,26 @@ function About() {
             </div>
           </Reveal>
 
-          <div className="mt-14 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {commitments.map((v, i) => (
-              <Reveal key={v.h} delay={i * 0.1}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {commitments.map((c, i) => (
+              <Reveal key={c.h} delay={i * 0.1}>
                 <motion.div
-                  className="group h-full rounded-[1.75rem] p-8 border transition-all duration-500"
-                  style={{
-                    background: "rgba(255,255,255,0.70)",
-                    backdropFilter: "blur(20px)",
-                    WebkitBackdropFilter: "blur(20px)",
-                    border: "1px solid rgba(255,255,255,0.80)",
-                    boxShadow: "0 4px 24px rgba(244,140,167,0.08)",
-                  }}
+                  className="rounded-[2rem] p-8 md:p-10 bg-white/70 backdrop-blur-xl border border-white/80 transition-all duration-400 h-full flex flex-col justify-between"
+                  style={{ boxShadow: "0 8px 30px rgba(244,140,167,0.08)" }}
                   whileHover={{
-                    y: -8,
-                    boxShadow: "0 20px 50px rgba(244,140,167,0.20)",
-                    border: "1px solid rgba(244,140,167,0.35)",
-                    transition: { duration: 0.35 },
+                    y: -5,
+                    boxShadow: "0 16px 40px rgba(244,140,167,0.18)",
+                    borderColor: "rgba(244,140,167,0.4)",
+                    transition: { duration: 0.35, ease: "easeOut" },
                   }}
                 >
-                  <div className="flex justify-between items-start">
-                    <span className="text-4xl text-[#F48CA7] font-light opacity-70">0{i + 1}</span>
+                  <div>
+                    <h3 className="text-xl md:text-2xl font-display font-medium text-charcoal mb-4 flex items-center gap-3">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#E85D75] inline-block shrink-0" />
+                      {c.h}
+                    </h3>
+                    <p className="text-grey text-base md:text-[15px] leading-[1.85] font-sans">{c.p}</p>
                   </div>
-                  <h3 className="text-xl mt-4 font-medium text-charcoal">{v.h}</h3>
-                  <motion.div
-                    className="mt-3 h-px w-0 rounded-full"
-                    style={{ background: "linear-gradient(to right, #F48CA7, transparent)" }}
-                    whileInView={{ width: 40 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.8, delay: 0.2 + i * 0.1 }}
-                  />
-                  <p className="mt-4 text-grey leading-relaxed text-sm">{v.p}</p>
                 </motion.div>
               </Reveal>
             ))}
@@ -164,15 +158,11 @@ function About() {
         </div>
       </section>
 
-      {/* ════════════════════════════════════════════════════════════════
-          SECTION 5 — Facilities (Alternating 2-Column Luxury Layout)
-          ════════════════════════════════════════════════════════════════ */}
-      <section id="infrastructure" className="py-24 relative overflow-hidden" style={{ background: "linear-gradient(180deg, #FFF9F7 0%, #FFFBF9 100%)" }}>
-        <FloralBackdrop density={6} />
-        <div className="mx-auto max-w-[1200px] px-6 md:px-12 lg:px-16 relative z-10">
-          {/* Section Header */}
+      <section id="facilities" className="py-24 relative overflow-hidden" style={{ background: "linear-gradient(135deg, #FFF0ED 0%, #FFF8F5 100%)" }}>
+        <FloralBackdrop position="top-right" opacity={0.07} />
+        <div className="mx-auto max-w-[1200px] px-6 relative z-10">
           <Reveal>
-            <div className="text-center max-w-2xl mx-auto mb-20">
+            <div className="text-center max-w-2xl mx-auto mb-16">
               <motion.span
                 className="inline-block eyebrow tracking-[0.25em] text-[#E85D75] uppercase font-semibold text-xs"
                 initial={{ opacity: 0, y: 10 }}
@@ -180,7 +170,7 @@ function About() {
                 viewport={{ once: true }}
                 transition={{ duration: 0.6 }}
               >INFRASTRUCTURE</motion.span>
-              <h2 className="text-3xl md:text-4xl lg:text-5xl font-display font-light text-charcoal mt-3">
+              <h2 className="text-3xl md:text-4xl lg:text-5xl font-display font-light text-charcoal mt-2">
                 State-of-the-Art Facilities
               </h2>
               <motion.div
@@ -190,11 +180,9 @@ function About() {
                 viewport={{ once: true }}
                 transition={{ duration: 1, delay: 0.4 }}
               />
-              <p className="mt-4 text-grey text-base md:text-lg">Where analytical science meets sensory artistry.</p>
             </div>
           </Reveal>
 
-          {/* Alternating Facility Items */}
           <div className="space-y-[80px]">
             {facilitiesList.map((item, index) => {
               const isEven = index % 2 === 0;
@@ -207,7 +195,6 @@ function About() {
                     viewport={{ once: true, amount: 0.15 }}
                     transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }}
                   >
-                    {/* Facility Image */}
                     <div
                       className={`lg:col-span-6 overflow-hidden rounded-[2rem] bg-white border border-white/80 ${
                         isEven ? "lg:order-1" : "lg:order-2"
@@ -222,7 +209,6 @@ function About() {
                           className="h-full w-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-105"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/12 via-transparent to-transparent pointer-events-none" />
-                        {/* Category badge */}
                         <div className="absolute top-5 left-5">
                           <span className="px-3 py-1.5 rounded-full text-[10px] font-semibold uppercase tracking-[0.2em] text-white"
                             style={{ background: "rgba(232,93,117,0.82)", backdropFilter: "blur(8px)" }}
@@ -231,7 +217,6 @@ function About() {
                       </div>
                     </div>
 
-                    {/* Facility Text */}
                     <div
                       className={`lg:col-span-6 flex flex-col justify-center ${
                         isEven ? "lg:order-2" : "lg:order-1"
@@ -257,14 +242,11 @@ function About() {
         </div>
       </section>
 
-      {/* ════════════════════════════════════════════════════════════════
-          SECTION 6 — Certifications (Full-Width Clean Banner Image)
-          ════════════════════════════════════════════════════════════════ */}
-      <section id="certifications" className="py-[60px] relative overflow-hidden" style={{ background: "linear-gradient(135deg, #FFFFFF 0%, #FFF9F7 100%)" }}>
+      <section id="certifications" className="py-20 relative overflow-hidden" style={{ background: "linear-gradient(135deg, #FFFFFF 0%, #FFF9F7 100%)" }}>
         <Particles count={8} />
         <div className="mx-auto max-w-[1200px] px-6 relative z-10">
           <Reveal>
-            <div className="text-center max-w-2xl mx-auto mb-10">
+            <div className="text-center max-w-2xl mx-auto mb-14">
               <motion.span
                 className="inline-block eyebrow tracking-[0.25em] text-[#E85D75] uppercase font-semibold text-xs"
                 initial={{ opacity: 0, y: 10 }}
@@ -285,26 +267,33 @@ function About() {
             </div>
           </Reveal>
 
-          <Reveal delay={0.15}>
-            <motion.div
-              className="mx-auto max-w-[1100px] overflow-hidden rounded-[1.75rem] bg-white p-3 md:p-5"
-              style={{
-                border: "1px solid rgba(244,140,167,0.18)",
-                boxShadow: "0 8px 40px rgba(244,140,167,0.10)",
-              }}
-              whileHover={{
-                boxShadow: "0 16px 60px rgba(244,140,167,0.22)",
-                transition: { duration: 0.4 },
-              }}
-            >
-              <img
-                src={certificationsBanner}
-                alt="SKFF Globally Recognized Quality Certifications — GMP, ISO 9001:2015, ISO 22000:2018, HACCP, HALAL, SME"
-                loading="lazy"
-                className="w-full h-auto object-contain rounded-[1.25rem] block"
-              />
-            </motion.div>
-          </Reveal>
+          {/* 3x2 Responsive CSS Grid (3 per row on desktop, 2 per row on tablet, 1 per row on mobile) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 max-w-[1100px] mx-auto">
+            {certificates.map((cert, index) => (
+              <Reveal key={cert.name} delay={0.08 * index}>
+                <motion.div
+                  className="group relative flex items-center justify-center rounded-[1.5rem] bg-white p-6 sm:p-8 h-48 sm:h-52 overflow-hidden transition-all duration-400"
+                  style={{
+                    border: "1px solid rgba(244,140,167,0.18)",
+                    boxShadow: "0 8px 30px rgba(244,140,167,0.08)",
+                  }}
+                  whileHover={{
+                    y: -4,
+                    boxShadow: "0 16px 40px rgba(244,140,167,0.18)",
+                    borderColor: "rgba(244,140,167,0.4)",
+                    transition: { duration: 0.35, ease: "easeOut" },
+                  }}
+                >
+                  <img
+                    src={cert.img}
+                    alt={cert.name}
+                    loading="lazy"
+                    className="max-h-full max-w-full object-contain transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
+                </motion.div>
+              </Reveal>
+            ))}
+          </div>
         </div>
       </section>
     </>
