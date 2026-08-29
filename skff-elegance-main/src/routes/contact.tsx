@@ -841,8 +841,8 @@ function Contact() {
               transition={{ duration: 0.4 }}
             >
               <iframe
-                title="SKFF (INDIA) PVT. LTD. — Boisar, Maharashtra"
-                src="https://www.google.com/maps?q=SKFF+India+Pvt+Ltd+MIDC+Boisar+Industrial+Area+Boisar+Palghar+Maharashtra+401506+India&output=embed"
+                title="SKFF (INDIA) PVT. LTD. — Mumbai, Maharashtra"
+                src="https://www.google.com/maps?q=SKFF+(INDIA)+PVT+LTD,+19.144986,72.8533426&z=18&output=embed"
                 className="absolute inset-0 h-full w-full"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"

@@ -126,11 +126,6 @@ function Fragrances() {
                     height={800}
                   />
                   <div className="absolute inset-0 bg-gradient-to-tr from-[#E85D75]/12 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-                  <div className="absolute top-5 left-5">
-                    <span className="px-3 py-1.5 rounded-full text-[10px] font-semibold uppercase tracking-[0.2em] text-white"
-                      style={{ background: "rgba(232,93,117,0.80)", backdropFilter: "blur(8px)" }}
-                    >0{i + 1}</span>
-                  </div>
                 </div>
                 <div className="md:col-span-5">
                   <motion.span

@@ -204,7 +204,7 @@ function GlobalCard({
   logo, logoAlt, title, description1, description2,
   location, country, flagEmoji, accentColor, glowColor, variants, websiteUrl, photos,
 }: GlobalCardProps) {
-  const hasPhotos = photos && photos.length >= 3;
+  const hasPhotos = photos && photos.length >= 2;
 
   return (
     <motion.div
@@ -238,9 +238,9 @@ function GlobalCard({
       />
 
       <div className="relative z-10 p-8 sm:p-10 md:p-12">
-        <div className={hasPhotos ? "grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr] gap-8 md:gap-10 items-center" : "flex flex-col flex-1"}>
+        <div className="flex flex-col flex-1">
           
-          {/* Left Column: Content */}
+          {/* Left Column / Top Section: Content */}
           <div className="flex flex-col flex-1">
             {/* Logo and Thin Line */}
             <div className="mb-8 flex flex-col items-center lg:items-start">
@@ -253,7 +253,7 @@ function GlobalCard({
                 <img
                   src={logo}
                   alt={logoAlt}
-                  className="h-16 w-auto max-w-[200px] object-contain mb-4"
+                  className="h-20 sm:h-22 w-auto max-w-[250px] object-contain mb-4"
                   loading="lazy"
                   style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.10))" }}
                 />
@@ -277,7 +277,7 @@ function GlobalCard({
             </h2>
 
             {/* Description */}
-            <div className="space-y-4 text-grey font-light leading-[1.85] text-[15px] flex-1 text-center lg:text-left">
+            <div className="space-y-4 text-grey font-light leading-[1.85] text-[15px] flex-1 text-center lg:text-left max-w-none">
               <p>{description1}</p>
               <p>{description2}</p>
             </div>
@@ -305,43 +305,58 @@ function GlobalCard({
             </div>
           </div>
 
-          {/* Right Column: 3 Uniform Theme-Blended SK FRANCE Photos */}
+          {/* TWO Images side-by-side below description & location, with caption text below left image */}
           {hasPhotos && (
-            <div className="relative flex flex-col gap-3 p-3.5 sm:p-4 rounded-[1.75rem] overflow-hidden max-w-[380px] mx-auto lg:max-w-none w-full"
-              style={{
-                background: "rgba(255, 255, 255, 0.45)",
-                backdropFilter: "blur(16px)",
-                WebkitBackdropFilter: "blur(16px)",
-                border: "1px solid rgba(255, 255, 255, 0.7)",
-                boxShadow: "0 10px 30px rgba(244, 140, 167, 0.08)",
-              }}
-            >
-              {/* Subtle atmospheric warm background glow */}
-              <div
-                className="absolute inset-0 pointer-events-none rounded-[1.75rem]"
+            <div className="mt-8 pt-6 border-t border-gray-100/80 w-full">
+              <div className="relative flex flex-col gap-3.5 p-3.5 sm:p-4 rounded-[1.75rem] overflow-hidden w-full"
                 style={{
-                  background: "radial-gradient(circle at 50% 50%, rgba(244,140,167,0.16) 0%, transparent 75%)",
+                  background: "rgba(255, 255, 255, 0.45)",
+                  backdropFilter: "blur(16px)",
+                  WebkitBackdropFilter: "blur(16px)",
+                  border: "1px solid rgba(255, 255, 255, 0.7)",
+                  boxShadow: "0 10px 30px rgba(244, 140, 167, 0.08)",
                 }}
-              />
+              >
+                {/* Subtle atmospheric warm background glow */}
+                <div
+                  className="absolute inset-0 pointer-events-none rounded-[1.75rem]"
+                  style={{
+                    background: "radial-gradient(circle at 50% 50%, rgba(244,140,167,0.16) 0%, transparent 75%)",
+                  }}
+                />
 
-              {/* 3 Photos with EXACT same visual size, aspect ratio, and consistent spacing */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
-                {[photos[1], photos[2], photos[0]].map((photoSrc, idx) => (
-                  <motion.div
-                    key={idx}
-                    className="relative overflow-hidden rounded-xl border border-white/80 shadow-[0_4px_16px_rgba(244,140,167,0.10)] group aspect-[16/10] w-full"
-                    whileHover={{ scale: 1.02 }}
-                    transition={{ duration: 0.35, ease: "easeOut" }}
-                  >
-                    <img
-                      src={photoSrc}
-                      alt={`SK FRANCE Photo ${idx + 1}`}
-                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/15 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-                  </motion.div>
-                ))}
+                {/* 2 Photos: Side-by-side on desktop & tablet, stacked on mobile */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 w-full items-start">
+                  {[photos[2], photos[0]].map((photoSrc, idx) => (
+                    <div key={idx} className="flex flex-col w-full">
+                      <motion.div
+                        className="relative overflow-hidden rounded-2xl border border-white/80 shadow-[0_4px_20px_rgba(244,140,167,0.10)] group aspect-[16/10] w-full"
+                        whileHover={{ scale: 1.02 }}
+                        transition={{ duration: 0.35, ease: "easeOut" }}
+                      >
+                        <img
+                          src={photoSrc}
+                          alt={`SK FRANCE Photo ${idx + 1}`}
+                          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          loading="lazy"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/15 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+                      </motion.div>
+
+                      {/* Caption text below the LEFT image only */}
+                      {idx === 0 && (
+                        <div className="mt-3 px-1 flex flex-col text-left">
+                          <span className="text-sm sm:text-[15px] font-semibold text-[#E85D75] leading-snug tracking-wide">
+                            Mrs Marie Christine Polo
+                          </span>
+                          <span className="text-xs sm:text-sm text-grey font-normal leading-relaxed mt-0.5">
+                            She had 25 + yrs of experience
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -504,7 +519,7 @@ function GlobalPresence() {
               logoAlt="SK FRANCE Logo"
               title={
                 <span>
-                  <span className="text-[#111111]">SK </span>
+                  <span className="text-[#111111]">SK</span>
                   <span className="text-[#E52E2D]">FRANCE</span>
                 </span>
               }
@@ -516,7 +531,6 @@ function GlobalPresence() {
               accentColor="#E85D75"
               glowColor="rgba(232,93,117,0.22)"
               variants={cardLeft}
-              websiteUrl="https://skushalchand.com/"
               photos={[skFrancePhoto1, skFrancePhoto2, skFrancePhoto3]}
             />
           </div>
