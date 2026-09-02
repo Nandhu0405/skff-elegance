@@ -26,7 +26,7 @@ const timelineMilestones = [
   {
     year: "2001",
     title: "",
-    boldText: "SK Flavours & Fragrances",
+    boldText: "SKFF",
     subText: " manufacturing facility established in Industrial Estate, Andheri, Mumbai",
   },
   {
@@ -44,7 +44,7 @@ const timelineMilestones = [
   {
     year: "2018",
     title: "",
-    boldText: "SK France",
+    boldText: "SKFrance",
     subText: " established in Grasse, France",
   },
   {
@@ -179,7 +179,7 @@ export function AboutEvolutionSection() {
             >
               {/* Title Header */}
               <h2 className="text-[32px] sm:text-[40px] lg:text-[44px] font-bold text-[#111111] leading-tight tracking-tight font-sans">
-                Our Journey
+                Our Evolution
               </h2>
 
               {/* Subtitle */}

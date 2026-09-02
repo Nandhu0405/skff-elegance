@@ -23,11 +23,11 @@ const locations = [
     icon: HiOutlineOfficeBuilding,
     tag: "Corporate Office",
     lines: [
-      "G-1601/1602, Lotus Corporate Park,",
-      "Graham Firth Steel Compound,",
-      "Next to Jai Coach Signal,",
-      "Opp. Western Express Highway,",
-      "Goregaon (East), Mumbai — 400063",
+      "Lotus Corporate Park, G-1601/1602,",
+      "Western Urban Road, Off Jai Coach,",
+      "Geetanjali Railway Colony,",
+      "Goregaon East, Mumbai,",
+      "Maharashtra – 400060, India",
     ],
   },
   {
@@ -841,8 +841,8 @@ function Contact() {
               transition={{ duration: 0.4 }}
             >
               <iframe
-                title="SKFF (INDIA) PVT. LTD. — Mumbai, Maharashtra"
-                src="https://www.google.com/maps?q=SKFF+(INDIA)+PVT+LTD,+19.144986,72.8533426&z=18&output=embed"
+                title="SKFF (INDIA) PVT. LTD. — Goregaon East, Mumbai, Maharashtra"
+                src="https://www.google.com/maps?q=SKFF+(INDIA)+PVT+LTD,+Lotus+Corporate+Park,+G-1601/1602,+Western+Urban+Road,+Off+Jai+Coach,+Geetanjali+Railway+Colony,+Goregaon+East,+Mumbai,+Maharashtra+400060&z=17&output=embed"
                 className="absolute inset-0 h-full w-full"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"

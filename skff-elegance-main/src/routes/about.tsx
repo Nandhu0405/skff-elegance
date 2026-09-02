@@ -145,10 +145,11 @@ function About() {
                   }}
                 >
                   <div>
-                    <h3 className="text-xl md:text-2xl font-display font-medium text-charcoal mb-4 flex items-center gap-3">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#E85D75] inline-block shrink-0" />
-                      {c.h}
-                    </h3>
+                    <div className="flex justify-between items-start">
+                      <h3 className="text-xl md:text-2xl font-display font-medium text-charcoal mb-4 flex items-center gap-3">
+                        {c.h}
+                      </h3>
+                    </div>
                     <p className="text-grey text-base md:text-[15px] leading-[1.85] font-sans">{c.p}</p>
                   </div>
                 </motion.div>

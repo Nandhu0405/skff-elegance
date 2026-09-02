@@ -236,10 +236,10 @@ export function WhoWeAre() {
           >
             <motion.img
               src={whoWeAreImg}
-              alt="SKFF premium flavour and fragrance research laboratory with scientists, perfume bottles, essential oils, and natural ingredients"
+              alt="SKFF laboratory facility with chemists formulating flavours and fragrances"
               loading="eager"
-              className="h-[480px] w-full object-cover md:h-[580px] lg:h-[650px]"
-              whileHover={{ scale: 1.04 }}
+              className="h-[380px] sm:h-[420px] md:h-[460px] lg:h-[490px] w-full object-cover object-center"
+              whileHover={{ scale: 1.03 }}
               transition={{ duration: 0.8, ease: "easeInOut" }}
             />
             {/* Very subtle bottom gradient for visual depth — no darkening */}

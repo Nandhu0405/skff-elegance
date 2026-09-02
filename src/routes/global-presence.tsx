@@ -4,6 +4,9 @@ import { useRef, useEffect, useState } from "react";
 import { Particles } from "@/components/site/Particles";
 import skFranceLogo from "@/assets/skfrance logo.png";
 import skffmeLogo from "@/assets/skffme logo.png";
+import skFrancePhoto1 from "@/assets/skfrance-photo-1.jpg";
+import skFrancePhoto2 from "@/assets/skfrance-photo-2.jpg";
+import skFrancePhoto3 from "@/assets/skfrance-photo-3.jpg";
 
 export const Route = createFileRoute("/global-presence")({
   head: () => ({
@@ -188,8 +191,8 @@ interface GlobalCardProps {
   logo: string;
   logoAlt: string;
   title: string | React.ReactNode;
-  description1: string;
-  description2: string;
+  description1: string | React.ReactNode;
+  description2: string | React.ReactNode;
   location: string;
   country: string;
   flagEmoji: string;
@@ -204,7 +207,7 @@ function GlobalCard({
   logo, logoAlt, title, description1, description2,
   location, country, flagEmoji, accentColor, glowColor, variants, websiteUrl, photos,
 }: GlobalCardProps) {
-  const hasPhotos = photos && photos.length >= 2;
+  const hasPhotos = photos && photos.length >= 1;
 
   return (
     <motion.div
@@ -325,9 +328,9 @@ function GlobalCard({
                   }}
                 />
 
-                {/* 2 Photos: Side-by-side on desktop & tablet, stacked on mobile */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 w-full items-start">
-                  {[photos[2], photos[0]].map((photoSrc, idx) => (
+                {/* Photos Grid */}
+                <div className={`grid gap-4 md:gap-6 w-full items-start ${photos.length > 1 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 max-w-xl mx-auto"}`}>
+                  {photos.map((photoSrc, idx) => (
                     <div key={idx} className="flex flex-col w-full">
                       <motion.div
                         className="relative overflow-hidden rounded-2xl border border-white/80 shadow-[0_4px_20px_rgba(244,140,167,0.10)] group aspect-[16/10] w-full"
@@ -342,18 +345,6 @@ function GlobalCard({
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/15 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
                       </motion.div>
-
-                      {/* Caption text below the LEFT image only */}
-                      {idx === 0 && (
-                        <div className="mt-3 px-1 flex flex-col text-left">
-                          <span className="text-sm sm:text-[15px] font-semibold text-[#E85D75] leading-snug tracking-wide">
-                            Mrs Marie Christine Polo
-                          </span>
-                          <span className="text-xs sm:text-sm text-grey font-normal leading-relaxed mt-0.5">
-                            She had 25 + yrs of experience
-                          </span>
-                        </div>
-                      )}
                     </div>
                   ))}
                 </div>
@@ -516,22 +507,23 @@ function GlobalPresence() {
           <div id="france" className="w-full">
             <GlobalCard
               logo={skFranceLogo}
-              logoAlt="SK FRANCE Logo"
+              logoAlt="SKFRANCE Logo"
               title={
                 <span>
                   <span className="text-[#111111]">SK</span>
                   <span className="text-[#E52E2D]">FRANCE</span>
                 </span>
               }
-              description1="SK FRANCE is an associate of S. Kushalchand & Co. and SK Flavours & Fragrances, with roots dating back to 1922. Based in Grasse, France, the company brings together expertise in perfumery, aroma chemicals, food ingredients and essential oils."
-              description2="Its R&D presence in Grasse strengthens our connection to the world's renowned fragrance capital. With a strong commitment to quality, creativity and performance, SK FRANCE contributes to developing refined fragrance solutions for global markets."
+              description1="SKFRANCE is an associate of S. Kushalchand & Co. and SKFF (INDIA) PVT. LTD., with roots dating back to 1922. Based in Grasse, France, the company brings together expertise in perfumery, aroma chemicals, food ingredients and essential oils."
+              description2="Its R&D presence in Grasse strengthens our connection to the world's renowned fragrance capital. With a strong commitment to quality, creativity and performance, SKFRANCE contributes to developing refined fragrance solutions for global markets. Mrs Marie Christine Polo She had 25 + yrs of experience in the fragrance industry, bringing deep expertise and leadership."
               location="Grasse, France"
+              websiteUrl="https://www.skfrance.fr"
               country="France"
               flagEmoji="🇫🇷"
               accentColor="#E85D75"
               glowColor="rgba(232,93,117,0.22)"
               variants={cardLeft}
-              photos={[skFrancePhoto1, skFrancePhoto2, skFrancePhoto3]}
+              photos={[skFrancePhoto3, skFrancePhoto1]}
             />
           </div>
 

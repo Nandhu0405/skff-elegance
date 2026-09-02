@@ -193,24 +193,15 @@ function News() {
           transition={{ delay: 1.2, duration: 0.9 }}
           className="container-luxury relative z-10 mt-16 hidden md:flex gap-6 text-xs uppercase tracking-[0.28em] text-grey"
         >
-          <span>01 · Grasse</span>
-          <span className="text-rose">02 · Align</span>
-          <span>03 · Handmade</span>
+          <span>Grasse</span>
+          <span className="text-rose">Align</span>
+          <span>Handmade</span>
         </motion.div>
       </section>
 
       {/* STORY 01 — SK France, Grasse */}
       <section className="relative py-28 md:py-40 overflow-hidden">
-        <motion.div
-          aria-hidden
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.4 }}
-          className="absolute -top-10 right-0 text-[16rem] md:text-[22rem] font-light leading-none text-rose/[0.06] select-none pointer-events-none"
-        >
-          01
-        </motion.div>
+
 
         <div className="container-luxury relative">
           <div className="grid md:grid-cols-12 gap-12 md:gap-20 items-center">
@@ -264,16 +255,7 @@ function News() {
       {/* STORY 02 — Align */}
       <section className="relative py-28 md:py-40 bg-lavender/30 overflow-hidden">
         <FloralBackdrop density={6} />
-        <motion.div
-          aria-hidden
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.4 }}
-          className="absolute -top-10 left-0 text-[16rem] md:text-[22rem] font-light leading-none text-rose/[0.06] select-none pointer-events-none"
-        >
-          02
-        </motion.div>
+
 
         <div className="container-luxury relative z-10">
           <div className="grid md:grid-cols-12 gap-12 md:gap-20 items-center">
@@ -327,16 +309,7 @@ function News() {
 
       {/* STORY 03 — Align Products */}
       <section className="relative py-28 md:py-40 overflow-hidden">
-        <motion.div
-          aria-hidden
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.4 }}
-          className="absolute -top-10 right-0 text-[16rem] md:text-[22rem] font-light leading-none text-rose/[0.06] select-none pointer-events-none"
-        >
-          03
-        </motion.div>
+
 
         <div className="container-luxury relative">
           <div className="grid md:grid-cols-12 gap-12 md:gap-20 items-center">
@@ -354,22 +327,19 @@ function News() {
               </Reveal>
               <ul className="mt-10 space-y-1">
                 {[
-                  { n: "01", t: "Handcrafted, perfumed candles" },
-                  { n: "02", t: "Personal care — aroma soaps, shower gels & bath" },
-                  { n: "03", t: "Bath salts and signature perfumes" },
-                  { n: "04", t: "Customized gifts — our key strength" },
+                  { t: "Handcrafted, perfumed candles" },
+                  { t: "Personal care — aroma soaps, shower gels & bath" },
+                  { t: "Bath salts and signature perfumes" },
+                  { t: "Customized gifts — our key strength" },
                 ].map((item, i) => (
                   <motion.li
-                    key={item.n}
+                    key={item.t}
                     initial={{ opacity: 0, x: -20 }}
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true, margin: "-40px" }}
                     transition={{ duration: 0.7, delay: 0.4 + i * 0.12, ease: [0.2, 0.7, 0.2, 1] }}
                     className="group flex gap-6 items-center py-5 border-b border-rose/15 cursor-default"
                   >
-                    <span className="text-xs uppercase tracking-[0.3em] text-rose min-w-[2rem] group-hover:translate-x-1 transition-transform duration-500">
-                      {item.n}
-                    </span>
                     <span className="text-lg text-charcoal font-light flex-1 group-hover:text-rose transition-colors duration-500">
                       {item.t}
                     </span>

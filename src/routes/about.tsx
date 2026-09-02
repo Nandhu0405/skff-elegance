@@ -159,9 +159,7 @@ function About() {
                     transition: { duration: 0.35 },
                   }}
                 >
-                  <div className="flex justify-between items-start">
-                    <span className="text-4xl text-[#F48CA7] font-light opacity-70">0{i + 1}</span>
-                  </div>
+                  <div className="flex justify-between items-start" />
                   <h3 className="text-xl mt-4 font-medium text-charcoal">{v.h}</h3>
                   <motion.div
                     className="mt-3 h-px w-0 rounded-full"

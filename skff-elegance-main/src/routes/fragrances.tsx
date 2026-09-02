@@ -134,7 +134,7 @@ function Fragrances() {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                  >0{i + 1} — {c.h}</motion.span>
+                  > {c.h}</motion.span>
                   <h2 className="text-display mt-4">{c.sub}</h2>
                   <motion.div
                     className="h-[2px] w-0 rounded-full my-5"

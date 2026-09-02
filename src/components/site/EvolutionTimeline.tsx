@@ -52,9 +52,9 @@ export const milestones: Milestone[] = [
   },
   {
     year: "2001",
-    title: "SK Flavours & Fragrances Facility Established",
+    title: "SKFF Facility Established",
     subtitle: "Industrial Estate, Andheri, Mumbai",
-    description: "SK Flavours & Fragrances manufacturing facility established in Industrial Estate, Andheri, Mumbai.",
+    description: "SKFF manufacturing facility established in Industrial Estate, Andheri, Mumbai.",
     detailedDescription: "Established in 2001, our manufacturing facility in Laxmi Industrial Estate, Andheri, Mumbai expanded SKFF's specialized production capabilities, providing modern compounding suites and application labs to meet growing industrial demand.",
     img: applicationLab,
     alt: "SK Flavours & Fragrances manufacturing facility established in Industrial Estate, Andheri, Mumbai",
@@ -79,9 +79,9 @@ export const milestones: Milestone[] = [
   },
   {
     year: "2018",
-    title: "SK France Established in Grasse",
+    title: "SKFrance Established in Grasse",
     subtitle: "Connecting with the Perfume Capital of the World",
-    description: "SK France established in Grasse, France.",
+    description: "SKFrance established in Grasse, France.",
     detailedDescription: "In 2018, SK France was established in Grasse, France—the historic cradle of international perfumery. This global presence bridges European creative perfumery with our Asian manufacturing excellence, sourcing rare natural extracts directly from Grasse fields.",
     img: grasseFrance,
     alt: "SK France established in Grasse, France",
