@@ -1,0 +1,70 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+import express from 'express';
+import cors from 'cors';
+import { connectDB, getDatabaseStatus } from './config/db.js';
+import authRoutes from './routes/authRoutes.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load environment variables from backend/.env
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+const rawCorsOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
+const corsOrigin = rawCorsOrigin.includes(',')
+  ? rawCorsOrigin.split(',').map((origin) => origin.trim())
+  : rawCorsOrigin.trim();
+
+// Core middleware
+app.use(cors({ origin: corsOrigin, credentials: true }));
+app.use(express.json());
+
+// Health check endpoint for backend and database status
+app.get('/api/health', (req, res) => {
+  const dbStatus = getDatabaseStatus();
+  const statusCode = dbStatus.connected ? 200 : 503;
+
+  res.status(statusCode).json({
+    status: dbStatus.connected ? 'ok' : 'degraded',
+    server: 'running',
+    database: dbStatus.state,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Authentication routes
+app.use('/api/auth', authRoutes);
+
+// Safe JSON & fallback error handler
+app.use((err, _req, res, _next) => {
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid JSON payload in request body.',
+    });
+  }
+  return res.status(err.statusCode || 500).json({
+    success: false,
+    message: err.statusCode ? err.message : 'Internal server error.',
+  });
+});
+
+// Connect to MongoDB before starting the HTTP server
+async function startServer() {
+  try {
+    await connectDB();
+    app.listen(PORT, () => {
+      console.log(`SKFF backend server listening on port ${PORT} (${process.env.NODE_ENV || 'development'})`);
+    });
+  } catch (error) {
+    console.error(`Failed to start SKFF backend server: ${error.message}`);
+    process.exit(1);
+  }
+}
+
+startServer();
