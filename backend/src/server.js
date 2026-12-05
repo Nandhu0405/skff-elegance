@@ -5,6 +5,10 @@ import express from 'express';
 import cors from 'cors';
 import { connectDB, getDatabaseStatus } from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
+import productRoutes from './routes/productRoutes.js';
+import inventoryRoutes from './routes/inventoryRoutes.js';
+import orderRoutes from './routes/orderRoutes.js';
+import quotationRoutes from './routes/quotationRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -37,8 +41,12 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Authentication routes
+// Authentication, Product, Inventory, Order & Quotation routes
 app.use('/api/auth', authRoutes);
+app.use('/api/products', productRoutes);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/orders', orderRoutes);
+app.use('/api/quotations', quotationRoutes);
 
 // Safe JSON & fallback error handler
 app.use((err, _req, res, _next) => {
