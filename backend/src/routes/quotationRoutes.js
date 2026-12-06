@@ -31,8 +31,15 @@ router.get(
   getQuotationById
 );
 
-// Review, price & update status (Admin only)
+// Review & pricing updates (Admin only)
 router.put('/:id', protect, authorizeRoles(USER_ROLES.ADMIN), updateQuotation);
-router.patch('/:id/status', protect, authorizeRoles(USER_ROLES.ADMIN), updateQuotationStatus);
+
+// Status updates (Admin: full workflow; Sales Executive: own QUOTED -> ACCEPTED/REJECTED)
+router.patch(
+  '/:id/status',
+  protect,
+  authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.SALES_EXECUTIVE),
+  updateQuotationStatus
+);
 
 export default router;

@@ -9,6 +9,8 @@ import productRoutes from './routes/productRoutes.js';
 import inventoryRoutes from './routes/inventoryRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import quotationRoutes from './routes/quotationRoutes.js';
+import sampleRequestRoutes from './routes/sampleRequestRoutes.js';
+import wishlistRoutes from './routes/wishlistRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,12 +43,14 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Authentication, Product, Inventory, Order & Quotation routes
+// Authentication, Product, Inventory, Order, Quotation, Sample Request & Wishlist routes
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/quotations', quotationRoutes);
+app.use('/api/sample-requests', sampleRequestRoutes);
+app.use('/api/wishlist', wishlistRoutes);
 
 // Safe JSON & fallback error handler
 app.use((err, _req, res, _next) => {

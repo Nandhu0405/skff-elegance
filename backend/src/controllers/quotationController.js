@@ -425,7 +425,8 @@ export async function updateQuotation(req, res) {
 
 /**
  * PATCH /api/quotations/:id/status
- * Admin-only: Transition quotation status (optionally supplying adminNotes or items pricing).
+ * Admin: transition quotation status and optionally supply adminNotes or items pricing.
+ * Sales Executive: transition own QUOTED quotation to ACCEPTED or REJECTED only.
  */
 export async function updateQuotationStatus(req, res) {
   try {
@@ -434,7 +435,8 @@ export async function updateQuotationStatus(req, res) {
       return res.status(400).json({ success: false, message: 'Invalid quotation ID format.' });
     }
 
-    const { status, adminNotes, items } = req.body || {};
+    const body = req.body || {};
+    const { status, adminNotes, items } = body;
     if (!status || !String(status).trim()) {
       return res.status(400).json({ success: false, message: 'status is required.' });
     }
@@ -452,13 +454,66 @@ export async function updateQuotationStatus(req, res) {
       return res.status(404).json({ success: false, message: 'Quotation not found.' });
     }
 
-    if (items !== undefined) {
-      applyAdminItemPricing(quotation, items);
-      quotation.quotedAt = new Date();
+    const isAdmin = req.user.role === USER_ROLES.ADMIN;
+    const isSalesExec = req.user.role === USER_ROLES.SALES_EXECUTIVE;
+
+    if (!isAdmin && !isSalesExec) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. You do not have permission to update quotation status.',
+      });
     }
 
-    if (adminNotes !== undefined) {
-      quotation.adminNotes = adminNotes ? String(adminNotes).trim() : '';
+    if (isSalesExec) {
+      const ownerId = quotation.requestedBy?._id
+        ? quotation.requestedBy._id.toString()
+        : quotation.requestedBy.toString();
+
+      if (ownerId !== req.user._id.toString()) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied. You can only update status for quotations you requested.',
+        });
+      }
+
+      const restrictedFields = [
+        'items',
+        'unitPrice',
+        'lineTotal',
+        'subtotal',
+        'totalAmount',
+        'reviewedBy',
+        'quotedAt',
+        'adminNotes',
+      ];
+      const attemptedRestricted = restrictedFields.filter((field) => body[field] !== undefined);
+      if (attemptedRestricted.length > 0) {
+        return res.status(403).json({
+          success: false,
+          message: `Access denied. Sales Executives cannot modify restricted fields: ${attemptedRestricted.join(', ')}.`,
+        });
+      }
+
+      if (
+        targetStatus !== QUOTATION_STATUSES.ACCEPTED &&
+        targetStatus !== QUOTATION_STATUSES.REJECTED
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied. Sales Executives can only change a QUOTED quotation to ACCEPTED or REJECTED.',
+        });
+      }
+    }
+
+    if (isAdmin) {
+      if (items !== undefined) {
+        applyAdminItemPricing(quotation, items);
+        quotation.quotedAt = new Date();
+      }
+
+      if (adminNotes !== undefined) {
+        quotation.adminNotes = adminNotes ? String(adminNotes).trim() : '';
+      }
     }
 
     if (targetStatus !== quotation.status) {
@@ -488,7 +543,10 @@ export async function updateQuotationStatus(req, res) {
       quotation.status = targetStatus;
     }
 
-    quotation.reviewedBy = req.user._id;
+    if (isAdmin) {
+      quotation.reviewedBy = req.user._id;
+    }
+
     await quotation.save();
 
     return res.status(200).json({
