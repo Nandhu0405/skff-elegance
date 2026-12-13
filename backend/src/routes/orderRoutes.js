@@ -5,6 +5,8 @@ import {
   getOrderById,
   updateOrder,
   updateOrderStatus,
+  getOrderTracking,
+  updateOrderTracking,
 } from '../controllers/orderController.js';
 import { protect, authorizeRoles } from '../middleware/authMiddleware.js';
 import { USER_ROLES } from '../models/User.js';
@@ -30,9 +32,16 @@ router.get(
   authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.SALES_EXECUTIVE),
   getOrderById
 );
+router.get(
+  '/:id/tracking',
+  protect,
+  authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.SALES_EXECUTIVE),
+  getOrderTracking
+);
 
-// Update order & status (Admin only)
+// Update order, status & tracking (Admin only)
 router.put('/:id', protect, authorizeRoles(USER_ROLES.ADMIN), updateOrder);
 router.patch('/:id/status', protect, authorizeRoles(USER_ROLES.ADMIN), updateOrderStatus);
+router.patch('/:id/tracking', protect, authorizeRoles(USER_ROLES.ADMIN), updateOrderTracking);
 
 export default router;

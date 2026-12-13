@@ -7,6 +7,10 @@ import Order, {
 } from '../models/Order.js';
 import Product, { AVAILABILITY_STATUSES } from '../models/Product.js';
 import { USER_ROLES } from '../models/User.js';
+import {
+  notifyAdminNewOrder,
+  notifyCustomerOrderStatus,
+} from '../services/emailService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -68,10 +72,124 @@ function aggregateItemQuantities(items) {
   return Array.from(map.entries()).map(([productId, quantity]) => ({ productId, quantity }));
 }
 
-async function applyTransitionWithInventory(order, targetStatus, detailUpdates = null) {
+function isValidHttpUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeTrackingUpdates(rawTracking) {
+  if (!rawTracking || typeof rawTracking !== 'object' || Array.isArray(rawTracking)) {
+    const err = new Error('tracking must be an object.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const updates = {};
+
+  if (rawTracking.carrier !== undefined) {
+    if (typeof rawTracking.carrier !== 'string') {
+      const err = new Error('tracking.carrier must be a string.');
+      err.statusCode = 400;
+      throw err;
+    }
+    updates.carrier = rawTracking.carrier.trim();
+  }
+
+  if (rawTracking.trackingNumber !== undefined) {
+    if (typeof rawTracking.trackingNumber !== 'string') {
+      const err = new Error('tracking.trackingNumber must be a string.');
+      err.statusCode = 400;
+      throw err;
+    }
+    updates.trackingNumber = rawTracking.trackingNumber.trim();
+  }
+
+  if (rawTracking.trackingUrl !== undefined) {
+    if (typeof rawTracking.trackingUrl !== 'string') {
+      const err = new Error('tracking.trackingUrl must be a string.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const trimmedUrl = rawTracking.trackingUrl.trim();
+    if (trimmedUrl && !isValidHttpUrl(trimmedUrl)) {
+      const err = new Error('tracking.trackingUrl must be a valid http or https URL.');
+      err.statusCode = 400;
+      throw err;
+    }
+    updates.trackingUrl = trimmedUrl;
+  }
+
+  if (rawTracking.estimatedDeliveryDate !== undefined) {
+    if (rawTracking.estimatedDeliveryDate === null || rawTracking.estimatedDeliveryDate === '') {
+      updates.estimatedDeliveryDate = null;
+    } else {
+      const parsedDate = new Date(rawTracking.estimatedDeliveryDate);
+      if (Number.isNaN(parsedDate.getTime())) {
+        const err = new Error('tracking.estimatedDeliveryDate must be a valid date.');
+        err.statusCode = 400;
+        throw err;
+      }
+      updates.estimatedDeliveryDate = parsedDate;
+    }
+  }
+
+  return updates;
+}
+
+function buildStatusHistoryEntry(status, actor, note = '') {
+  return {
+    status,
+    note: note ? String(note).trim() : '',
+    changedBy: actor?._id,
+    changedByRole: actor?.role || USER_ROLES.ADMIN,
+    changedAt: new Date(),
+  };
+}
+
+function applyTrackingAndHistory(order, targetStatus, { actor, statusNote, trackingUpdates, isStatusChange }) {
+  if (!order.tracking) {
+    order.tracking = {};
+  }
+
+  if (trackingUpdates && Object.keys(trackingUpdates).length > 0) {
+    Object.assign(order.tracking, trackingUpdates);
+  }
+
+  if (isStatusChange) {
+    if (targetStatus === ORDER_STATUSES.SHIPPED && !order.tracking.shippedAt) {
+      order.tracking.shippedAt = new Date();
+    }
+    if (targetStatus === ORDER_STATUSES.DELIVERED && !order.tracking.deliveredAt) {
+      order.tracking.deliveredAt = new Date();
+    }
+
+    if (!Array.isArray(order.statusHistory)) {
+      order.statusHistory = [];
+    }
+    if (actor?._id) {
+      order.statusHistory.push(buildStatusHistoryEntry(targetStatus, actor, statusNote));
+    }
+  }
+}
+
+async function applyTransitionWithInventory(order, targetStatus, detailUpdates = null, options = {}) {
+  const { actor = null, statusNote = '', trackingUpdates = null } = options;
+
   if (targetStatus === order.status) {
     if (detailUpdates) {
       Object.assign(order, detailUpdates);
+    }
+    applyTrackingAndHistory(order, targetStatus, {
+      actor,
+      statusNote,
+      trackingUpdates,
+      isStatusChange: false,
+    });
+    if (detailUpdates || (trackingUpdates && Object.keys(trackingUpdates).length > 0)) {
       await order.save();
     }
     return order;
@@ -98,6 +216,12 @@ async function applyTransitionWithInventory(order, targetStatus, detailUpdates =
     if (targetStatus === ORDER_STATUSES.CANCELLED) {
       order.cancelledAt = new Date();
     }
+    applyTrackingAndHistory(order, targetStatus, {
+      actor,
+      statusNote,
+      trackingUpdates,
+      isStatusChange: true,
+    });
     await order.save();
     return order;
   }
@@ -161,6 +285,12 @@ async function applyTransitionWithInventory(order, targetStatus, detailUpdates =
 
       if (detailUpdates) Object.assign(order, detailUpdates);
       order.status = targetStatus;
+      applyTrackingAndHistory(order, targetStatus, {
+        actor,
+        statusNote,
+        trackingUpdates,
+        isStatusChange: true,
+      });
 
       await order.save(session ? { session } : undefined);
       return order;
@@ -316,7 +446,11 @@ export async function createOrder(req, res) {
       notes: notes ? String(notes).trim() : '',
       createdBy: req.user._id,
       createdByRole: req.user.role,
+      statusHistory: [buildStatusHistoryEntry(ORDER_STATUSES.PENDING, req.user, 'Order created.')],
+      tracking: {},
     });
+
+    void notifyAdminNewOrder(order).catch(() => {});
 
     return res.status(201).json({
       success: true,
@@ -446,6 +580,14 @@ export async function updateOrder(req, res) {
       return res.status(404).json({ success: false, message: 'Order not found.' });
     }
 
+    const body = req.body || {};
+    if (body.statusHistory !== undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'statusHistory is managed automatically and cannot be modified directly.',
+      });
+    }
+
     const {
       customerName,
       customerEmail,
@@ -453,7 +595,8 @@ export async function updateOrder(req, res) {
       deliveryAddress,
       notes,
       status,
-    } = req.body || {};
+      statusNote,
+    } = body;
 
     const detailUpdates = {};
     const hasDetailUpdate =
@@ -526,11 +669,25 @@ export async function updateOrder(req, res) {
       });
     }
 
+    const previousStatus = order.status;
     const updatedOrder = await applyTransitionWithInventory(
       order,
       targetStatus,
-      hasDetailUpdate ? detailUpdates : null
+      hasDetailUpdate ? detailUpdates : null,
+      {
+        actor: req.user,
+        statusNote: statusNote ? String(statusNote).trim() : '',
+      }
     );
+
+    if (
+      targetStatus !== previousStatus &&
+      (targetStatus === ORDER_STATUSES.CONFIRMED ||
+        targetStatus === ORDER_STATUSES.SHIPPED ||
+        targetStatus === ORDER_STATUSES.DELIVERED)
+    ) {
+      void notifyCustomerOrderStatus(updatedOrder).catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,
@@ -554,7 +711,7 @@ export async function updateOrder(req, res) {
 
 /**
  * PATCH /api/orders/:id/status
- * Admin-only: Update order status with transition & inventory integration.
+ * Admin-only: Update order status with transition, statusHistory & inventory integration.
  */
 export async function updateOrderStatus(req, res) {
   try {
@@ -563,7 +720,15 @@ export async function updateOrderStatus(req, res) {
       return res.status(400).json({ success: false, message: 'Invalid order ID format.' });
     }
 
-    const { status } = req.body || {};
+    const body = req.body || {};
+    if (body.statusHistory !== undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'statusHistory is managed automatically and cannot be modified directly.',
+      });
+    }
+
+    const { status, statusNote, tracking } = body;
     if (!status || !String(status).trim()) {
       return res.status(400).json({ success: false, message: 'status is required.' });
     }
@@ -577,12 +742,26 @@ export async function updateOrderStatus(req, res) {
       });
     }
 
+    const trackingUpdates = tracking !== undefined ? sanitizeTrackingUpdates(tracking) : null;
+
     const order = await Order.findById(id);
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found.' });
     }
 
-    const updatedOrder = await applyTransitionWithInventory(order, targetStatus);
+    const updatedOrder = await applyTransitionWithInventory(order, targetStatus, null, {
+      actor: req.user,
+      statusNote: statusNote ? String(statusNote).trim() : '',
+      trackingUpdates,
+    });
+
+    if (
+      targetStatus === ORDER_STATUSES.CONFIRMED ||
+      targetStatus === ORDER_STATUSES.SHIPPED ||
+      targetStatus === ORDER_STATUSES.DELIVERED
+    ) {
+      void notifyCustomerOrderStatus(updatedOrder).catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,
@@ -596,6 +775,132 @@ export async function updateOrderStatus(req, res) {
     return res.status(500).json({
       success: false,
       message: 'Failed to update order status.',
+    });
+  }
+}
+
+/**
+ * GET /api/orders/:id/tracking
+ * Admin can view tracking for any order; Sales Executive can view tracking only for orders they created.
+ */
+export async function getOrderTracking(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid order ID format.' });
+    }
+
+    const order = await Order.findById(id)
+      .populate('createdBy', 'name email username role')
+      .populate('statusHistory.changedBy', 'name email username role');
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+
+    const ownerId = order.createdBy?._id ? order.createdBy._id.toString() : order.createdBy.toString();
+    if (
+      req.user.role === USER_ROLES.SALES_EXECUTIVE &&
+      ownerId !== req.user._id.toString()
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. You can only view tracking details for orders you created.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      confirmedAt: order.confirmedAt,
+      cancelledAt: order.cancelledAt,
+      tracking: order.tracking || {},
+      statusHistory: order.statusHistory || [],
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+    });
+  } catch {
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve order tracking details.',
+    });
+  }
+}
+
+/**
+ * PATCH /api/orders/:id/tracking
+ * Admin-only: Update shipment/courier tracking details for an order.
+ */
+export async function updateOrderTracking(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid order ID format.' });
+    }
+
+    const body = req.body || {};
+    if (body.statusHistory !== undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'statusHistory is managed automatically and cannot be modified directly.',
+      });
+    }
+
+    const trackingPayload = body.tracking !== undefined ? body.tracking : body;
+    const trackingUpdates = sanitizeTrackingUpdates({
+      carrier: trackingPayload.carrier,
+      trackingNumber: trackingPayload.trackingNumber,
+      trackingUrl: trackingPayload.trackingUrl,
+      estimatedDeliveryDate: trackingPayload.estimatedDeliveryDate,
+    });
+
+    if (Object.keys(trackingUpdates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Provide at least one tracking field (carrier, trackingNumber, trackingUrl, estimatedDeliveryDate).',
+      });
+    }
+
+    const order = await Order.findById(id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+
+    if (order.status === ORDER_STATUSES.CANCELLED) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot update tracking details for a CANCELLED order.',
+      });
+    }
+
+    if (!order.tracking) {
+      order.tracking = {};
+    }
+    Object.assign(order.tracking, trackingUpdates);
+
+    await order.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Order tracking details updated successfully.',
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      tracking: order.tracking,
+    });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    if (error.name === 'ValidationError') {
+      const firstMsg = Object.values(error.errors)[0]?.message || 'Invalid tracking data.';
+      return res.status(400).json({ success: false, message: firstMsg });
+    }
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update order tracking details.',
     });
   }
 }

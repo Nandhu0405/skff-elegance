@@ -7,6 +7,10 @@ import Quotation, {
 } from '../models/Quotation.js';
 import Product from '../models/Product.js';
 import { USER_ROLES } from '../models/User.js';
+import {
+  notifyAdminNewQuotation,
+  notifySalesExecutiveQuotationStatus,
+} from '../services/emailService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -196,6 +200,8 @@ export async function createQuotation(req, res) {
       quotedAt: null,
     });
 
+    void notifyAdminNewQuotation(quotation).catch(() => {});
+
     return res.status(201).json({
       success: true,
       message: 'Quotation request created successfully.',
@@ -363,6 +369,7 @@ export async function updateQuotation(req, res) {
       quotation.reviewedBy = req.user._id;
     }
 
+    const previousStatus = quotation.status;
     if (hasStatus) {
       const targetStatus = normalizeQuotationStatus(status);
       if (!targetStatus) {
@@ -372,7 +379,8 @@ export async function updateQuotation(req, res) {
         });
       }
 
-      if (targetStatus !== quotation.status) {
+      const previousStatus = quotation.status;
+    if (targetStatus !== quotation.status) {
         const allowedNext = ALLOWED_QUOTATION_TRANSITIONS[quotation.status] || [];
         if (!allowedNext.includes(targetStatus)) {
           return res.status(400).json({
@@ -402,6 +410,10 @@ export async function updateQuotation(req, res) {
     }
 
     await quotation.save();
+
+    if (quotation.status !== previousStatus) {
+      void notifySalesExecutiveQuotationStatus(quotation).catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,
@@ -516,6 +528,7 @@ export async function updateQuotationStatus(req, res) {
       }
     }
 
+    const previousStatus = quotation.status;
     if (targetStatus !== quotation.status) {
       const allowedNext = ALLOWED_QUOTATION_TRANSITIONS[quotation.status] || [];
       if (!allowedNext.includes(targetStatus)) {
@@ -548,6 +561,10 @@ export async function updateQuotationStatus(req, res) {
     }
 
     await quotation.save();
+
+    if (quotation.status !== previousStatus) {
+      void notifySalesExecutiveQuotationStatus(quotation).catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,

@@ -7,6 +7,10 @@ import SampleRequest, {
 } from '../models/SampleRequest.js';
 import Product from '../models/Product.js';
 import { USER_ROLES } from '../models/User.js';
+import {
+  notifyAdminNewSampleRequest,
+  notifySalesExecutiveSampleStatus,
+} from '../services/emailService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -145,6 +149,8 @@ export async function createSampleRequest(req, res) {
       reviewedBy: null,
       reviewedAt: null,
     });
+
+    void notifyAdminNewSampleRequest(sampleRequest).catch(() => {});
 
     return res.status(201).json({
       success: true,
@@ -443,6 +449,8 @@ export async function updateSampleRequestStatus(req, res) {
     sampleRequest.reviewedAt = new Date();
 
     await sampleRequest.save();
+
+    void notifySalesExecutiveSampleStatus(sampleRequest).catch(() => {});
 
     return res.status(200).json({
       success: true,

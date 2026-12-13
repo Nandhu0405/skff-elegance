@@ -70,6 +70,73 @@ const orderItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const statusHistorySchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: {
+        values: Object.values(ORDER_STATUSES),
+        message: 'Invalid order status in history',
+      },
+      required: true,
+    },
+    note: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    changedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    changedByRole: {
+      type: String,
+      enum: ['ADMIN', 'SALES_EXECUTIVE'],
+      required: true,
+    },
+    changedAt: {
+      type: Date,
+      default: Date.now,
+      required: true,
+    },
+  },
+  { _id: false }
+);
+
+const trackingSchema = new mongoose.Schema(
+  {
+    carrier: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    trackingNumber: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    trackingUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    estimatedDeliveryDate: {
+      type: Date,
+      default: null,
+    },
+    shippedAt: {
+      type: Date,
+      default: null,
+    },
+    deliveredAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  { _id: false }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     orderNumber: {
@@ -158,6 +225,14 @@ const orderSchema = new mongoose.Schema(
     cancelledAt: {
       type: Date,
       default: null,
+    },
+    statusHistory: {
+      type: [statusHistorySchema],
+      default: [],
+    },
+    tracking: {
+      type: trackingSchema,
+      default: () => ({}),
     },
   },
   {
