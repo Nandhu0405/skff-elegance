@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { TEXT_LIMITS, legacySafeMaxLengthValidator } from '../utils/textValidation.js';
 
 export const ORDER_STATUSES = {
   PENDING: 'PENDING',
@@ -39,17 +40,29 @@ const orderItemSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Product name is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('productName', TEXT_LIMITS.PRODUCT_NAME, {
+        isSubdoc: true,
+        label: 'Product name',
+      }),
     },
     sku: {
       type: String,
       required: [true, 'Product SKU is required'],
       uppercase: true,
       trim: true,
+      validate: legacySafeMaxLengthValidator('sku', TEXT_LIMITS.SKU, {
+        isSubdoc: true,
+        label: 'Product SKU',
+      }),
     },
     packSize: {
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('packSize', TEXT_LIMITS.PACK_SIZE, {
+        isSubdoc: true,
+        label: 'Pack size',
+      }),
     },
     quantity: {
       type: Number,
@@ -84,6 +97,10 @@ const statusHistorySchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('note', TEXT_LIMITS.STATUS_NOTE, {
+        isSubdoc: true,
+        label: 'Status note',
+      }),
     },
     changedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -110,16 +127,31 @@ const trackingSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('carrier', TEXT_LIMITS.CARRIER, {
+        isSubdoc: true,
+        subdocRootPath: 'tracking.carrier',
+        label: 'tracking.carrier',
+      }),
     },
     trackingNumber: {
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('trackingNumber', TEXT_LIMITS.TRACKING_NUMBER, {
+        isSubdoc: true,
+        subdocRootPath: 'tracking.trackingNumber',
+        label: 'tracking.trackingNumber',
+      }),
     },
     trackingUrl: {
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('trackingUrl', TEXT_LIMITS.URL, {
+        isSubdoc: true,
+        subdocRootPath: 'tracking.trackingUrl',
+        label: 'tracking.trackingUrl',
+      }),
     },
     estimatedDeliveryDate: {
       type: Date,
@@ -149,6 +181,9 @@ const orderSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Customer name is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('customerName', TEXT_LIMITS.CUSTOMER_NAME, {
+        label: 'Customer name',
+      }),
     },
     customerEmail: {
       type: String,
@@ -156,16 +191,25 @@ const orderSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid customer email address'],
+      validate: legacySafeMaxLengthValidator('customerEmail', TEXT_LIMITS.EMAIL, {
+        label: 'Customer email',
+      }),
     },
     customerPhone: {
       type: String,
       required: [true, 'Customer phone is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('customerPhone', TEXT_LIMITS.PHONE, {
+        label: 'Customer phone',
+      }),
     },
     deliveryAddress: {
       type: String,
       required: [true, 'Delivery address is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('deliveryAddress', TEXT_LIMITS.DELIVERY_ADDRESS, {
+        label: 'Delivery address',
+      }),
     },
     items: {
       type: [orderItemSchema],
@@ -207,6 +251,9 @@ const orderSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('notes', TEXT_LIMITS.NOTES, {
+        label: 'Notes',
+      }),
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

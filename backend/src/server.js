@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { connectDB, getDatabaseStatus } from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import productRoutes from './routes/productRoutes.js';
@@ -26,9 +27,15 @@ const corsOrigin = rawCorsOrigin.includes(',')
   ? rawCorsOrigin.split(',').map((origin) => origin.trim())
   : rawCorsOrigin.trim();
 
-// Core middleware
+// Security headers & core middleware (CSP disabled so frontend integration is unaffected)
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 app.use(cors({ origin: corsOrigin, credentials: true }));
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 
 // Health check endpoint for backend and database status
 app.get('/api/health', (req, res) => {
@@ -52,8 +59,22 @@ app.use('/api/quotations', quotationRoutes);
 app.use('/api/sample-requests', sampleRequestRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 
+// Consistent JSON 404 handler for unknown API and non-API routes
+app.use((_req, res) => {
+  return res.status(404).json({
+    success: false,
+    message: 'Route not found',
+  });
+});
+
 // Safe JSON & fallback error handler
 app.use((err, _req, res, _next) => {
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({
+      success: false,
+      message: 'Request payload exceeds the 100kb limit.',
+    });
+  }
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
     return res.status(400).json({
       success: false,
@@ -79,4 +100,8 @@ async function startServer() {
   }
 }
 
-startServer();
+if (process.env.SKIP_AUTO_START !== 'true') {
+  startServer();
+}
+
+export { app };

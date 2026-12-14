@@ -11,6 +11,13 @@ import {
   notifyAdminNewQuotation,
   notifySalesExecutiveQuotationStatus,
 } from '../services/emailService.js';
+import { parsePaginationParams, buildPaginationMeta } from '../utils/pagination.js';
+import {
+  TEXT_LIMITS,
+  validateTextField,
+  parseNonNegativeNumberInput,
+  parsePositiveIntegerInput,
+} from '../utils/textValidation.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -20,14 +27,6 @@ function generateQuotationNumber() {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const randomPart = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `RFQ-${datePart}-${randomPart}`;
-}
-
-function isPositiveInteger(value) {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
-}
-
-function isNonNegativeNumber(value) {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 function applyAdminItemPricing(quotation, pricingItems) {
@@ -44,8 +43,8 @@ function applyAdminItemPricing(quotation, pricingItems) {
       throw err;
     }
 
-    const unitPrice = Number(entry.unitPrice);
-    if (!isNonNegativeNumber(unitPrice)) {
+    const unitPrice = parseNonNegativeNumberInput(entry.unitPrice);
+    if (unitPrice === null) {
       const err = new Error('Each quoted item unitPrice must be a non-negative number.');
       err.statusCode = 400;
       throw err;
@@ -92,28 +91,56 @@ export async function createQuotation(req, res) {
   try {
     const body = req.body || {};
     const customerName = body.customerName;
-    const customerEmail = body.customerEmail ?? body.email;
-    const customerPhone = body.customerPhone ?? body.phone;
-    const companyName = body.companyName ?? '';
-    const deliveryAddress = body.deliveryAddress ?? body.shippingAddress;
+    const customerEmail = body.customerEmail !== undefined ? body.customerEmail : body.email;
+    const customerPhone = body.customerPhone !== undefined ? body.customerPhone : body.phone;
+    const companyName = body.companyName;
+    const deliveryAddress =
+      body.deliveryAddress !== undefined ? body.deliveryAddress : body.shippingAddress;
     const items = body.items;
-    const notes = body.notes ?? body.message ?? '';
+    const notes = body.notes !== undefined ? body.notes : body.message;
 
-    if (!customerName || !String(customerName).trim()) {
-      return res.status(400).json({ success: false, message: 'customerName is required.' });
+    const nameCheck = validateTextField(customerName, 'customerName', TEXT_LIMITS.CUSTOMER_NAME, {
+      required: true,
+    });
+    if (nameCheck.error) {
+      return res.status(400).json({ success: false, message: nameCheck.error });
     }
-    if (!customerEmail || !String(customerEmail).trim()) {
-      return res.status(400).json({ success: false, message: 'customerEmail is required.' });
+    const emailCheck = validateTextField(customerEmail, 'customerEmail', TEXT_LIMITS.EMAIL, {
+      required: true,
+    });
+    if (emailCheck.error) {
+      return res.status(400).json({ success: false, message: emailCheck.error });
     }
-    const normalizedEmail = String(customerEmail).trim().toLowerCase();
+    const normalizedEmail = emailCheck.value.toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       return res.status(400).json({ success: false, message: 'Please provide a valid customerEmail.' });
     }
-    if (!customerPhone || !String(customerPhone).trim()) {
-      return res.status(400).json({ success: false, message: 'customerPhone is required.' });
+    const phoneCheck = validateTextField(customerPhone, 'customerPhone', TEXT_LIMITS.PHONE, {
+      required: true,
+    });
+    if (phoneCheck.error) {
+      return res.status(400).json({ success: false, message: phoneCheck.error });
     }
-    if (!deliveryAddress || !String(deliveryAddress).trim()) {
-      return res.status(400).json({ success: false, message: 'deliveryAddress is required.' });
+    const companyCheck = validateTextField(companyName, 'companyName', TEXT_LIMITS.COMPANY_NAME, {
+      allowEmpty: true,
+    });
+    if (companyCheck.error) {
+      return res.status(400).json({ success: false, message: companyCheck.error });
+    }
+    const addressCheck = validateTextField(
+      deliveryAddress,
+      'deliveryAddress',
+      TEXT_LIMITS.DELIVERY_ADDRESS,
+      { required: true }
+    );
+    if (addressCheck.error) {
+      return res.status(400).json({ success: false, message: addressCheck.error });
+    }
+    const notesCheck = validateTextField(notes, 'notes', TEXT_LIMITS.NOTES, {
+      allowEmpty: true,
+    });
+    if (notesCheck.error) {
+      return res.status(400).json({ success: false, message: notesCheck.error });
     }
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Quotation must include at least one item.' });
@@ -125,7 +152,7 @@ export async function createQuotation(req, res) {
     for (let i = 0; i < items.length; i += 1) {
       const rawItem = items[i] || {};
       const productId = rawItem.productId ?? rawItem.product;
-      const quantity = Number(rawItem.quantity);
+      const quantity = parsePositiveIntegerInput(rawItem.quantity);
 
       if (!productId || !mongoose.Types.ObjectId.isValid(String(productId))) {
         return res.status(400).json({
@@ -133,10 +160,23 @@ export async function createQuotation(req, res) {
           message: `Invalid product ID at item index ${i}.`,
         });
       }
-      if (!isPositiveInteger(quantity)) {
+      if (quantity === null) {
         return res.status(400).json({
           success: false,
           message: `Item quantity at index ${i} must be an integer >= 1.`,
+        });
+      }
+
+      const packSizeCheck = validateTextField(
+        rawItem.packSize,
+        `Item packSize at index ${i}`,
+        TEXT_LIMITS.PACK_SIZE,
+        { allowEmpty: true }
+      );
+      if (packSizeCheck.error) {
+        return res.status(400).json({
+          success: false,
+          message: packSizeCheck.error,
         });
       }
 
@@ -145,7 +185,7 @@ export async function createQuotation(req, res) {
       parsedItems.push({
         productId: idStr,
         quantity,
-        packSize: rawItem.packSize ? String(rawItem.packSize).trim() : '',
+        packSize: packSizeCheck.value ?? '',
       });
     }
 
@@ -185,15 +225,15 @@ export async function createQuotation(req, res) {
       quotationNumber: generateQuotationNumber(),
       requestedBy: req.user._id,
       requestedByRole: req.user.role,
-      customerName: String(customerName).trim(),
+      customerName: nameCheck.value,
       customerEmail: normalizedEmail,
-      customerPhone: String(customerPhone).trim(),
-      companyName: companyName ? String(companyName).trim() : '',
-      deliveryAddress: String(deliveryAddress).trim(),
+      customerPhone: phoneCheck.value,
+      companyName: companyCheck.value ?? '',
+      deliveryAddress: addressCheck.value,
       items: quotationItems,
       subtotal: null,
       totalAmount: null,
-      notes: notes ? String(notes).trim() : '',
+      notes: notesCheck.value ?? '',
       adminNotes: '',
       status: QUOTATION_STATUSES.NEW,
       reviewedBy: null,
@@ -225,6 +265,11 @@ export async function createQuotation(req, res) {
  */
 export async function getAllQuotations(req, res) {
   try {
+    const pagination = parsePaginationParams(req.query);
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
     const { search, q, status } = req.query || {};
     const filter = {};
 
@@ -256,14 +301,24 @@ export async function getAllQuotations(req, res) {
       ];
     }
 
-    const quotations = await Quotation.find(filter)
-      .populate('requestedBy', 'name email username role')
-      .populate('reviewedBy', 'name email username role')
-      .sort({ createdAt: -1 });
+    const [totalRecords, quotations] = await Promise.all([
+      Quotation.countDocuments(filter),
+      Quotation.find(filter)
+        .populate('requestedBy', 'name email username role')
+        .populate('reviewedBy', 'name email username role')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+    ]);
 
     return res.status(200).json({
       success: true,
       count: quotations.length,
+      pagination: buildPaginationMeta({
+        totalRecords,
+        page: pagination.page,
+        limit: pagination.limit,
+      }),
       quotations,
     });
   } catch {
@@ -365,7 +420,13 @@ export async function updateQuotation(req, res) {
     }
 
     if (hasAdminNotes) {
-      quotation.adminNotes = adminNotes ? String(adminNotes).trim() : '';
+      const adminNotesCheck = validateTextField(adminNotes, 'adminNotes', TEXT_LIMITS.NOTES, {
+        allowEmpty: true,
+      });
+      if (adminNotesCheck.error) {
+        return res.status(400).json({ success: false, message: adminNotesCheck.error });
+      }
+      quotation.adminNotes = adminNotesCheck.value;
       quotation.reviewedBy = req.user._id;
     }
 
@@ -449,7 +510,7 @@ export async function updateQuotationStatus(req, res) {
 
     const body = req.body || {};
     const { status, adminNotes, items } = body;
-    if (!status || !String(status).trim()) {
+    if (!status || typeof status !== 'string' || !status.trim()) {
       return res.status(400).json({ success: false, message: 'status is required.' });
     }
 
@@ -524,7 +585,13 @@ export async function updateQuotationStatus(req, res) {
       }
 
       if (adminNotes !== undefined) {
-        quotation.adminNotes = adminNotes ? String(adminNotes).trim() : '';
+        const adminNotesCheck = validateTextField(adminNotes, 'adminNotes', TEXT_LIMITS.NOTES, {
+          allowEmpty: true,
+        });
+        if (adminNotesCheck.error) {
+          return res.status(400).json({ success: false, message: adminNotesCheck.error });
+        }
+        quotation.adminNotes = adminNotesCheck.value;
       }
     }
 
@@ -574,6 +641,10 @@ export async function updateQuotationStatus(req, res) {
   } catch (error) {
     if (error.statusCode) {
       return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    if (error.name === 'ValidationError') {
+      const firstMsg = Object.values(error.errors)[0]?.message || 'Invalid quotation status data.';
+      return res.status(400).json({ success: false, message: firstMsg });
     }
     return res.status(500).json({
       success: false,

@@ -2,7 +2,9 @@ import mongoose from 'mongoose';
 import Product, {
   normalizeCategory,
   normalizeAvailabilityStatus,
+  reconcileStockAndAvailability,
 } from '../models/Product.js';
+import { parsePaginationParams, buildPaginationMeta } from '../utils/pagination.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -43,6 +45,11 @@ function parseNonNegativeNumber(value) {
  */
 export async function getAllInventory(req, res) {
   try {
+    const pagination = parsePaginationParams(req.query);
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
     const { search, q, category, availabilityStatus } = req.query || {};
     const filter = {};
 
@@ -78,11 +85,22 @@ export async function getAllInventory(req, res) {
       filter.availabilityStatus = normalizedStatus;
     }
 
-    const products = await Product.find(filter).sort({ updatedAt: -1 });
+    const [totalRecords, products] = await Promise.all([
+      Product.countDocuments(filter),
+      Product.find(filter)
+        .sort({ updatedAt: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+    ]);
 
     return res.status(200).json({
       success: true,
       count: products.length,
+      pagination: buildPaginationMeta({
+        totalRecords,
+        page: pagination.page,
+        limit: pagination.limit,
+      }),
       inventory: products.map(formatInventoryItem),
     });
   } catch {
@@ -164,6 +182,7 @@ export async function updateProductInventory(req, res) {
       });
     }
 
+    let nextStatus = product.availabilityStatus;
     if (hasStatus) {
       const normalizedStatus = normalizeAvailabilityStatus(availabilityStatus);
       if (!normalizedStatus) {
@@ -172,9 +191,10 @@ export async function updateProductInventory(req, res) {
           message: 'Invalid availabilityStatus. Allowed values are IN_STOCK, AVAILABLE_ON_REQUEST, and OUT_OF_STOCK.',
         });
       }
-      product.availabilityStatus = normalizedStatus;
+      nextStatus = normalizedStatus;
     }
 
+    let nextStock = product.stockQuantity ?? 0;
     if (hasStock) {
       const parsedQuantity = parseNonNegativeNumber(rawStockQuantity);
       if (parsedQuantity === null) {
@@ -183,8 +203,21 @@ export async function updateProductInventory(req, res) {
           message: 'stockQuantity must be a non-negative number.',
         });
       }
-      product.stockQuantity = parsedQuantity;
+      nextStock = parsedQuantity;
     }
+
+    const reconciled = reconcileStockAndAvailability({
+      stockQuantity: nextStock,
+      availabilityStatus: nextStatus,
+      currentStatus: product.availabilityStatus,
+      hasExplicitStatus: hasStatus,
+    });
+    if (reconciled.error) {
+      return res.status(400).json({ success: false, message: reconciled.error });
+    }
+
+    product.stockQuantity = reconciled.stockQuantity;
+    product.availabilityStatus = reconciled.availabilityStatus;
 
     await product.save();
 

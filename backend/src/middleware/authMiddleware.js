@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import User, { normalizeRole } from '../models/User.js';
+import RevokedToken from '../models/RevokedToken.js';
 
 function extractBearerToken(authHeader) {
   if (!authHeader || typeof authHeader !== 'string') return null;
@@ -9,7 +10,7 @@ function extractBearerToken(authHeader) {
   return token || null;
 }
 
-async function resolveUserFromToken(token) {
+async function resolveSessionFromToken(token) {
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) {
     const err = new Error('JWT_SECRET is not configured on the server.');
@@ -23,7 +24,26 @@ async function resolveUserFromToken(token) {
   if (!user || !user.isActive) {
     return null;
   }
-  return user;
+
+  const canonicalRole = normalizeRole(user.role);
+  if (!canonicalRole) {
+    return null;
+  }
+  // Normalize in memory without mutating persisted user documents
+  user.role = canonicalRole;
+
+  if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+    return null;
+  }
+
+  if (decoded.jti) {
+    const revoked = await RevokedToken.exists({ tokenId: decoded.jti });
+    if (revoked) {
+      return null;
+    }
+  }
+
+  return { user, decoded };
 }
 
 /**
@@ -39,15 +59,16 @@ export async function protect(req, res, next) {
       });
     }
 
-    const user = await resolveUserFromToken(token);
-    if (!user) {
+    const session = await resolveSessionFromToken(token);
+    if (!session) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid or inactive user session.',
+        message: 'Invalid, revoked, or inactive user session.',
       });
     }
 
-    req.user = user;
+    req.user = session.user;
+    req.tokenPayload = session.decoded;
     next();
   } catch (error) {
     if (error.name === 'TokenExpiredError') {
@@ -76,13 +97,14 @@ export async function optionalAuth(req, _res, next) {
   try {
     const token = extractBearerToken(req.headers.authorization);
     if (token) {
-      const user = await resolveUserFromToken(token);
-      if (user) {
-        req.user = user;
+      const session = await resolveSessionFromToken(token);
+      if (session) {
+        req.user = session.user;
+        req.tokenPayload = session.decoded;
       }
     }
   } catch {
-    // Ignore invalid optional tokens so public registration still behaves predictably
+    // Ignore invalid optional tokens
   }
   next();
 }
@@ -103,7 +125,8 @@ export function authorizeRoles(...allowedRoles) {
       });
     }
 
-    if (!normalizedAllowed.includes(req.user.role)) {
+    const userRole = normalizeRole(req.user.role);
+    if (!userRole || !normalizedAllowed.includes(userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Access denied. You do not have permission to perform this action.',

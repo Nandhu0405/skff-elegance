@@ -1,25 +1,34 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { formatCurrency } from '../utils/formatCurrency';
-import { Heart, ShoppingBag, Eye, Sparkles, Check, FileText } from 'lucide-react';
+import { Heart, ShoppingBag, Eye, Sparkles, Check, Clock, AlertCircle, Package } from 'lucide-react';
 
 export default function ProductCard({ product }) {
   const { navigateTo, addToCart, wishlist, toggleWishlist, openRFQModal } = useApp();
 
   const isWish = wishlist.includes(product.id);
   const isQuoteOnly = product.quoteRequired || product.price === null;
+  const isOutOfStock = product.availabilityStatus === 'OUT_OF_STOCK';
+  const isOnRequest = product.availabilityStatus === 'AVAILABLE_ON_REQUEST';
 
   return (
     <div className="bg-white border border-[#F0E1E4] rounded-2xl overflow-hidden shadow-sm hover:shadow-xl hover:border-[#F9D5E1] transition-all duration-300 flex flex-col group relative">
       
       {/* Product Image & Badges */}
       <div className="relative aspect-4/3 bg-[#FAF7F5] overflow-hidden cursor-pointer" onClick={() => navigateTo('product-detail', product.id)}>
-        <img
-          src={product.image}
-          alt={product.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-          loading="lazy"
-        />
+        {product.image ? (
+          <img
+            src={product.image}
+            alt={product.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            loading="lazy"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center text-[#8A90A3] gap-2">
+            <Package className="w-10 h-10 text-[#D92550]/40" />
+            <span className="text-[10px] font-semibold uppercase tracking-wider">{product.categoryLabel || product.category}</span>
+          </div>
+        )}
 
         {/* Overlay gradient */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -94,17 +103,37 @@ export default function ProductCard({ product }) {
                 </span>
                 <span className="text-[10px] text-[#8A90A3] block mt-0.5">MOQ: {product.moq}</span>
               </div>
+            ) : product.hasPrice === false ? (
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#D92550]">
+                  See Product Details
+                </span>
+              </div>
             ) : (
               <div>
                 <span className="text-lg font-bold text-[#D92550] font-serif-skff">
                   {formatCurrency(product.price)}
                 </span>
-                <span className="text-[10px] text-[#8A90A3] ml-1">/ {product.packSizes ? product.packSizes[0] : 'kg'}</span>
+                <span className="text-[10px] text-[#8A90A3] ml-1">/ {product.packSizes?.length ? product.packSizes[0] : 'unit'}</span>
               </div>
             )}
 
-            <span className="text-[10px] text-[#4A4E69] font-medium flex items-center gap-1">
-              <Check className="w-3 h-3 text-emerald-600" /> {product.availability}
+            <span
+              className={`text-[10px] font-medium flex items-center gap-1 ${
+                isOutOfStock ? 'text-red-600' : isOnRequest ? 'text-amber-700' : 'text-[#4A4E69]'
+              }`}
+            >
+              {isOutOfStock ? (
+                <AlertCircle className="w-3 h-3 text-red-600" />
+              ) : isOnRequest ? (
+                <Clock className="w-3 h-3 text-amber-600" />
+              ) : (
+                <Check className="w-3 h-3 text-emerald-600" />
+              )}
+              {product.availability}
+              {product.availabilityStatus === 'IN_STOCK' && typeof product.stockQuantity === 'number'
+                ? ` (${product.stockQuantity})`
+                : ''}
             </span>
           </div>
 
@@ -125,10 +154,11 @@ export default function ProductCard({ product }) {
               </button>
             ) : (
               <button
+                disabled={isOutOfStock}
                 onClick={() => addToCart(product, 1)}
-                className="w-full bg-[#D92550] hover:bg-[#C11B43] text-white py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1"
+                className="w-full bg-[#D92550] hover:bg-[#C11B43] disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1"
               >
-                <ShoppingBag className="w-3.5 h-3.5" /> Add to Cart
+                <ShoppingBag className="w-3.5 h-3.5" /> {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
               </button>
             )}
           </div>

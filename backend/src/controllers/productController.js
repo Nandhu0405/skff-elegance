@@ -2,25 +2,34 @@ import mongoose from 'mongoose';
 import Product, {
   normalizeCategory,
   normalizeAvailabilityStatus,
+  reconcileStockAndAvailability,
+  validateProductImageUrl,
   AVAILABILITY_STATUSES,
 } from '../models/Product.js';
+import { USER_ROLES } from '../models/User.js';
+import { parsePaginationParams, buildPaginationMeta } from '../utils/pagination.js';
+import {
+  TEXT_LIMITS,
+  validateTextField,
+  validateStringArrayField,
+} from '../utils/textValidation.js';
+
+function parseNonNegativePrice(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined || value === '') {
+    return null;
+  }
+  if (typeof value === 'string' && !value.trim()) {
+    return null;
+  }
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    return null;
+  }
+  return Number(num.toFixed(2));
+}
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function normalizeStringArray(input) {
-  if (input === undefined) return undefined;
-  if (Array.isArray(input)) {
-    return input.map((item) => String(item).trim()).filter(Boolean);
-  }
-  if (typeof input === 'string') {
-    return input
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-  }
-  return null;
 }
 
 /**
@@ -40,22 +49,51 @@ export async function addProduct(req, res) {
       packSizes,
       image,
       availabilityStatus,
+      stockQuantity,
+      price,
       isActive,
     } = req.body || {};
 
+    if (req.user && req.user.role !== USER_ROLES.ADMIN) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. Only ADMIN can create products and set prices.',
+      });
+    }
+
     const rawSku = sku ?? productCode ?? SKU;
 
-    if (!productName || !String(productName).trim()) {
-      return res.status(400).json({ success: false, message: 'productName is required.' });
+    const productNameCheck = validateTextField(productName, 'productName', TEXT_LIMITS.PRODUCT_NAME, {
+      required: true,
+    });
+    if (productNameCheck.error) {
+      return res.status(400).json({ success: false, message: productNameCheck.error });
     }
-    if (!rawSku || !String(rawSku).trim()) {
-      return res.status(400).json({ success: false, message: 'SKU / productCode is required.' });
+    const skuCheck = validateTextField(rawSku, 'SKU / productCode', TEXT_LIMITS.SKU, {
+      required: true,
+    });
+    if (skuCheck.error) {
+      return res.status(400).json({ success: false, message: skuCheck.error });
     }
-    if (!category || !String(category).trim()) {
+    if (!category || typeof category !== 'string' || !category.trim()) {
       return res.status(400).json({ success: false, message: 'category is required.' });
     }
-    if (!description || !String(description).trim()) {
-      return res.status(400).json({ success: false, message: 'description is required.' });
+    const descriptionCheck = validateTextField(
+      description,
+      'description',
+      TEXT_LIMITS.PRODUCT_DESCRIPTION,
+      { required: true }
+    );
+    if (descriptionCheck.error) {
+      return res.status(400).json({ success: false, message: descriptionCheck.error });
+    }
+
+    const parsedPrice = parseNonNegativePrice(price);
+    if (parsedPrice === null) {
+      return res.status(400).json({
+        success: false,
+        message: 'price is required and must be a non-negative number.',
+      });
     }
 
     const normalizedCategory = normalizeCategory(category);
@@ -66,10 +104,26 @@ export async function addProduct(req, res) {
       });
     }
 
-    let normalizedStatus = AVAILABILITY_STATUSES.IN_STOCK;
-    if (availabilityStatus !== undefined && availabilityStatus !== null && String(availabilityStatus).trim() !== '') {
-      normalizedStatus = normalizeAvailabilityStatus(availabilityStatus);
-      if (!normalizedStatus) {
+    let parsedStock = 0;
+    if (stockQuantity !== undefined) {
+      parsedStock = parseNonNegativePrice(stockQuantity);
+      if (parsedStock === null) {
+        return res.status(400).json({
+          success: false,
+          message: 'stockQuantity must be a non-negative number.',
+        });
+      }
+    }
+
+    const hasExplicitStatus =
+      availabilityStatus !== undefined &&
+      availabilityStatus !== null &&
+      String(availabilityStatus).trim() !== '';
+
+    let requestedStatus = AVAILABILITY_STATUSES.AVAILABLE_ON_REQUEST;
+    if (hasExplicitStatus) {
+      requestedStatus = normalizeAvailabilityStatus(availabilityStatus);
+      if (!requestedStatus) {
         return res.status(400).json({
           success: false,
           message: 'Invalid availabilityStatus. Allowed values are IN_STOCK, AVAILABLE_ON_REQUEST, and OUT_OF_STOCK.',
@@ -77,23 +131,56 @@ export async function addProduct(req, res) {
       }
     }
 
-    const parsedApplications = normalizeStringArray(applications);
-    if (applications !== undefined && parsedApplications === null) {
+    const reconciled = reconcileStockAndAvailability({
+      stockQuantity: parsedStock,
+      availabilityStatus: requestedStatus,
+      currentStatus: AVAILABILITY_STATUSES.AVAILABLE_ON_REQUEST,
+      hasExplicitStatus,
+    });
+    if (reconciled.error) {
+      return res.status(400).json({ success: false, message: reconciled.error });
+    }
+    const normalizedStatus = reconciled.availabilityStatus;
+
+    const applicationsCheck = validateStringArrayField(
+      applications,
+      'applications',
+      TEXT_LIMITS.APPLICATIONS_MAX_ITEMS,
+      TEXT_LIMITS.APPLICATION_ITEM
+    );
+    if (applicationsCheck.error) {
       return res.status(400).json({
         success: false,
-        message: 'applications must be an array of strings or a comma-separated string.',
+        message: applicationsCheck.error,
       });
     }
 
-    const parsedPackSizes = normalizeStringArray(packSizes);
-    if (packSizes !== undefined && parsedPackSizes === null) {
+    const packSizesCheck = validateStringArrayField(
+      packSizes,
+      'packSizes',
+      TEXT_LIMITS.PACK_SIZES_MAX_ITEMS,
+      TEXT_LIMITS.PACK_SIZE
+    );
+    if (packSizesCheck.error) {
       return res.status(400).json({
         success: false,
-        message: 'packSizes must be an array of strings or a comma-separated string.',
+        message: packSizesCheck.error,
       });
     }
 
-    const normalizedSku = String(rawSku).trim().toUpperCase();
+    let validatedImage = '';
+    if (image !== undefined) {
+      const imageCheck = validateProductImageUrl(image);
+      if (!imageCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: imageCheck.message,
+        });
+      }
+      validatedImage = imageCheck.url;
+    }
+
+    const normalizedSku = skuCheck.value.toUpperCase();
     const existingProduct = await Product.findOne({ sku: normalizedSku });
     if (existingProduct) {
       return res.status(409).json({
@@ -103,14 +190,16 @@ export async function addProduct(req, res) {
     }
 
     const product = await Product.create({
-      productName: String(productName).trim(),
+      productName: productNameCheck.value,
       sku: normalizedSku,
       category: normalizedCategory,
-      description: String(description).trim(),
-      applications: parsedApplications || [],
-      packSizes: parsedPackSizes || [],
-      image: image ? String(image).trim() : '',
+      description: descriptionCheck.value,
+      applications: applicationsCheck.value || [],
+      packSizes: packSizesCheck.value || [],
+      image: validatedImage,
       availabilityStatus: normalizedStatus,
+      stockQuantity: reconciled.stockQuantity,
+      price: parsedPrice,
       isActive: typeof isActive === 'boolean' ? isActive : true,
     });
 
@@ -143,6 +232,11 @@ export async function addProduct(req, res) {
  */
 export async function getAllProducts(req, res) {
   try {
+    const pagination = parsePaginationParams(req.query);
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
     const {
       search,
       q,
@@ -202,11 +296,22 @@ export async function getAllProducts(req, res) {
       else if (isActive === 'false' || isActive === false) filter.isActive = false;
     }
 
-    const products = await Product.find(filter).sort({ createdAt: -1 });
+    const [totalRecords, products] = await Promise.all([
+      Product.countDocuments(filter),
+      Product.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+    ]);
 
     return res.status(200).json({
       success: true,
       count: products.length,
+      pagination: buildPaginationMeta({
+        totalRecords,
+        page: pagination.page,
+        limit: pagination.limit,
+      }),
       products,
     });
   } catch {
@@ -286,22 +391,49 @@ export async function updateProduct(req, res) {
       packSizes,
       image,
       availabilityStatus,
+      stockQuantity,
+      price,
       isActive,
     } = req.body || {};
 
-    if (productName !== undefined) {
-      if (!String(productName).trim()) {
-        return res.status(400).json({ success: false, message: 'productName cannot be empty.' });
+    if (price !== undefined) {
+      if (req.user && req.user.role !== USER_ROLES.ADMIN) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied. Only ADMIN can update product prices.',
+        });
       }
-      product.productName = String(productName).trim();
+      const parsedPrice = parseNonNegativePrice(price);
+      if (parsedPrice === null) {
+        return res.status(400).json({
+          success: false,
+          message: 'price must be a non-negative number.',
+        });
+      }
+      product.price = parsedPrice;
+    }
+
+    if (productName !== undefined) {
+      const nameCheck = validateTextField(productName, 'productName', TEXT_LIMITS.PRODUCT_NAME, {
+        required: true,
+        emptyError: 'productName cannot be empty.',
+      });
+      if (nameCheck.error) {
+        return res.status(400).json({ success: false, message: nameCheck.error });
+      }
+      product.productName = nameCheck.value;
     }
 
     const rawSku = sku ?? productCode ?? SKU;
     if (rawSku !== undefined) {
-      const normalizedSku = String(rawSku).trim().toUpperCase();
-      if (!normalizedSku) {
-        return res.status(400).json({ success: false, message: 'SKU / productCode cannot be empty.' });
+      const skuCheck = validateTextField(rawSku, 'SKU / productCode', TEXT_LIMITS.SKU, {
+        required: true,
+        emptyError: 'SKU / productCode cannot be empty.',
+      });
+      if (skuCheck.error) {
+        return res.status(400).json({ success: false, message: skuCheck.error });
       }
+      const normalizedSku = skuCheck.value.toUpperCase();
       if (normalizedSku !== product.sku) {
         const duplicate = await Product.findOne({ sku: normalizedSku, _id: { $ne: id } });
         if (duplicate) {
@@ -326,39 +458,67 @@ export async function updateProduct(req, res) {
     }
 
     if (description !== undefined) {
-      if (!String(description).trim()) {
-        return res.status(400).json({ success: false, message: 'description cannot be empty.' });
+      const descCheck = validateTextField(
+        description,
+        'description',
+        TEXT_LIMITS.PRODUCT_DESCRIPTION,
+        {
+          required: true,
+          emptyError: 'description cannot be empty.',
+        }
+      );
+      if (descCheck.error) {
+        return res.status(400).json({ success: false, message: descCheck.error });
       }
-      product.description = String(description).trim();
+      product.description = descCheck.value;
     }
 
     if (applications !== undefined) {
-      const parsedApplications = normalizeStringArray(applications);
-      if (parsedApplications === null) {
+      const applicationsCheck = validateStringArrayField(
+        applications,
+        'applications',
+        TEXT_LIMITS.APPLICATIONS_MAX_ITEMS,
+        TEXT_LIMITS.APPLICATION_ITEM
+      );
+      if (applicationsCheck.error) {
         return res.status(400).json({
           success: false,
-          message: 'applications must be an array of strings or a comma-separated string.',
+          message: applicationsCheck.error,
         });
       }
-      product.applications = parsedApplications;
+      product.applications = applicationsCheck.value;
     }
 
     if (packSizes !== undefined) {
-      const parsedPackSizes = normalizeStringArray(packSizes);
-      if (parsedPackSizes === null) {
+      const packSizesCheck = validateStringArrayField(
+        packSizes,
+        'packSizes',
+        TEXT_LIMITS.PACK_SIZES_MAX_ITEMS,
+        TEXT_LIMITS.PACK_SIZE
+      );
+      if (packSizesCheck.error) {
         return res.status(400).json({
           success: false,
-          message: 'packSizes must be an array of strings or a comma-separated string.',
+          message: packSizesCheck.error,
         });
       }
-      product.packSizes = parsedPackSizes;
+      product.packSizes = packSizesCheck.value;
     }
 
     if (image !== undefined) {
-      product.image = image ? String(image).trim() : '';
+      const imageCheck = validateProductImageUrl(image);
+      if (!imageCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: imageCheck.message,
+        });
+      }
+      product.image = imageCheck.url;
     }
 
-    if (availabilityStatus !== undefined) {
+    const hasExplicitStatus = availabilityStatus !== undefined;
+    let nextStatus = product.availabilityStatus;
+    if (hasExplicitStatus) {
       const normalizedStatus = normalizeAvailabilityStatus(availabilityStatus);
       if (!normalizedStatus) {
         return res.status(400).json({
@@ -366,7 +526,33 @@ export async function updateProduct(req, res) {
           message: 'Invalid availabilityStatus. Allowed values are IN_STOCK, AVAILABLE_ON_REQUEST, and OUT_OF_STOCK.',
         });
       }
-      product.availabilityStatus = normalizedStatus;
+      nextStatus = normalizedStatus;
+    }
+
+    let nextStock = product.stockQuantity ?? 0;
+    if (stockQuantity !== undefined) {
+      const parsedStock = parseNonNegativePrice(stockQuantity);
+      if (parsedStock === null) {
+        return res.status(400).json({
+          success: false,
+          message: 'stockQuantity must be a non-negative number.',
+        });
+      }
+      nextStock = parsedStock;
+    }
+
+    if (hasExplicitStatus || stockQuantity !== undefined) {
+      const reconciled = reconcileStockAndAvailability({
+        stockQuantity: nextStock,
+        availabilityStatus: nextStatus,
+        currentStatus: product.availabilityStatus,
+        hasExplicitStatus,
+      });
+      if (reconciled.error) {
+        return res.status(400).json({ success: false, message: reconciled.error });
+      }
+      product.stockQuantity = reconciled.stockQuantity;
+      product.availabilityStatus = reconciled.availabilityStatus;
     }
 
     if (isActive !== undefined) {

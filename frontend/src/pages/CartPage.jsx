@@ -80,6 +80,7 @@ export default function CartPage() {
           <div className="space-y-4 divide-y divide-gray-100">
             {cart.map((item) => {
               const isQuoteItem = item.quoteRequired || item.price === null;
+              const isOutOfStock = item.availabilityStatus === 'OUT_OF_STOCK';
               const isWish = isWishlisted(item.id);
 
               return (
@@ -87,15 +88,28 @@ export default function CartPage() {
                   
                   {/* Product Info */}
                   <div className="flex items-center gap-4">
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="w-20 h-20 object-cover rounded-2xl border border-gray-200 shrink-0 bg-[#FAF7F5]"
-                    />
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="w-20 h-20 object-cover rounded-2xl border border-gray-200 shrink-0 bg-[#FAF7F5]"
+                      />
+                    ) : (
+                      <div className="w-20 h-20 rounded-2xl border border-gray-200 shrink-0 bg-[#FAF7F5] flex items-center justify-center text-[#8A90A3]">
+                        <ShoppingBag className="w-6 h-6" />
+                      </div>
+                    )}
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#D92550] bg-[#FCE7EC] px-2 py-0.5 rounded">
-                        {item.category}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#D92550] bg-[#FCE7EC] px-2 py-0.5 rounded">
+                          {item.category}
+                        </span>
+                        {isOutOfStock && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                            Out of Stock
+                          </span>
+                        )}
+                      </div>
                       <h3 className="font-serif-skff font-bold text-lg text-[#1F2421] mt-1">{item.name}</h3>
                       <div className="flex items-center gap-2 text-xs text-[#8A90A3] mt-0.5">
                         <span className="font-mono">SKU: {item.sku}</span>

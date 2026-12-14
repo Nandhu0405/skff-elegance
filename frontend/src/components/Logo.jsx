@@ -1,8 +1,9 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 
-export default function Logo({ variant = 'default', className = '' }) {
-  const { navigateTo } = useApp ? useApp() : { navigateTo: () => {} };
+export default function Logo({ className = '' }) {
+  const app = useApp();
+  const navigateTo = app?.navigateTo;
 
   const handleLogoClick = (e) => {
     e.preventDefault();

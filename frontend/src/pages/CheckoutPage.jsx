@@ -1,83 +1,141 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatCurrency } from '../utils/formatCurrency';
-import { Check, ShieldCheck, CreditCard, Sparkles, Building2, User, Mail, Phone, MapPin, ArrowRight } from 'lucide-react';
+import {
+  Check,
+  CreditCard,
+  Sparkles,
+  Building2,
+  ArrowRight,
+  Lock,
+  AlertCircle,
+  Loader2,
+  ShoppingBag,
+} from 'lucide-react';
 
 export default function CheckoutPage() {
-  const { cart, cartSubtotal, isCartContainsQuoteRequired, user, submitOrder, submitQuoteRequest } = useApp();
+  const {
+    cart,
+    cartSubtotal,
+    isCartContainsQuoteRequired,
+    user,
+    auth,
+    navigateTo,
+    submitOrder,
+    submitQuoteRequest,
+  } = useApp();
 
   const [step, setStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // Form State
   const [customerInfo, setCustomerInfo] = useState({
-    customerName: user.name || 'Thirunavukarasu S',
-    companyName: user.companyName || 'Apex Ingredient Solutions Ltd.',
-    email: user.email || 'thirunavukarasu@skff-client.com',
-    phone: user.phone || '+91 98765 43210',
-    gstTaxId: user.gstTaxId || '27AABCU9603R1ZM'
+    customerName: auth?.currentUser?.name || user?.name || '',
+    companyName: user?.companyName || '',
+    email: auth?.currentUser?.email || user?.email || '',
+    phone: user?.phone || '',
+    gstTaxId: user?.gstTaxId || ''
   });
 
   const [billingAddress, setBillingAddress] = useState({
-    address: '14/B Tech Park, Marol Industrial Estate',
-    city: 'Mumbai',
-    state: 'Maharashtra',
+    address: '',
+    city: '',
+    state: '',
     country: 'India',
-    postalCode: '400059'
+    postalCode: ''
   });
 
   const [shippingSameAsBilling, setShippingSameAsBilling] = useState(true);
   const [shippingAddress, setShippingAddress] = useState({
-    address: '14/B Tech Park, Marol Industrial Estate',
-    city: 'Mumbai',
-    state: 'Maharashtra',
+    address: '',
+    city: '',
+    state: '',
     country: 'India',
-    postalCode: '400059'
+    postalCode: ''
   });
 
   const [paymentMethod, setPaymentMethod] = useState('wire');
-
-  const dispatchFee = isCartContainsQuoteRequired ? 0 : 250.00;
-  const estimatedTax = isCartContainsQuoteRequired ? 0 : cartSubtotal * 0.18;
-  const grandTotal = cartSubtotal + dispatchFee + estimatedTax;
+  const [orderNotes, setOrderNotes] = useState('');
 
   const handleNext = (e) => {
     e?.preventDefault();
+    setSubmitError('');
     setStep((s) => Math.min(s + 1, 5));
   };
 
   const handleBack = () => {
+    setSubmitError('');
     setStep((s) => Math.max(s - 1, 1));
   };
 
-  const handleFinalSubmit = () => {
-    if (isCartContainsQuoteRequired) {
-      submitQuoteRequest({
-        customerName: customerInfo.customerName,
-        companyName: customerInfo.companyName,
-        email: customerInfo.email,
-        phone: customerInfo.phone,
-        country: billingAddress.country,
-        productName: `Multi-item Cart Order (${cart.length} items)`,
-        productSku: 'SKFF-CART-MULTI',
-        requiredQuantity: 'Bulk Contract',
-        application: 'Industrial Manufacturing',
-        message: `B2B Quote submission for items: ${cart.map(i => `${i.name} (${i.quantity}x ${i.packSize})`).join(', ')}`,
-        shippingAddress: `${shippingAddress.address}, ${shippingAddress.city}, ${shippingAddress.state} ${shippingAddress.postalCode}`
-      });
-    } else {
-      submitOrder({
-        customerName: customerInfo.customerName,
-        companyName: customerInfo.companyName,
-        email: customerInfo.email,
-        phone: customerInfo.phone,
-        billingAddress: `${billingAddress.address}, ${billingAddress.city}, ${billingAddress.state} ${billingAddress.postalCode}`,
-        shippingAddress: shippingSameAsBilling 
-          ? `${billingAddress.address}, ${billingAddress.city}, ${billingAddress.state} ${billingAddress.postalCode}`
-          : `${shippingAddress.address}, ${shippingAddress.city}, ${shippingAddress.state} ${shippingAddress.postalCode}`,
-        paymentMethod: paymentMethod === 'wire' ? 'Corporate Wire Transfer' : 'Credit Card (Online Authorized)'
-      });
+  const formatAddressLine = (addr) =>
+    [addr.address, addr.city, [addr.state, addr.postalCode].filter(Boolean).join(' '), addr.country]
+      .filter((part) => part && String(part).trim())
+      .join(', ');
+
+  const handleFinalSubmit = async () => {
+    setSubmitError('');
+    if (!customerInfo.customerName.trim() || !customerInfo.email.trim() || !customerInfo.phone.trim()) {
+      setSubmitError('Please complete Customer Name, Email, and Phone in Step 1.');
+      return;
+    }
+
+    const deliveryAddress = formatAddressLine(
+      shippingSameAsBilling ? billingAddress : shippingAddress
+    );
+    if (!deliveryAddress) {
+      setSubmitError('Please provide a valid delivery address.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const result = isCartContainsQuoteRequired
+        ? await submitQuoteRequest({
+            customerName: customerInfo.customerName,
+            companyName: customerInfo.companyName,
+            customerEmail: customerInfo.email,
+            customerPhone: customerInfo.phone,
+            deliveryAddress,
+            items: cart,
+            notes: orderNotes,
+          })
+        : await submitOrder({
+            customerName: customerInfo.customerName,
+            customerEmail: customerInfo.email,
+            customerPhone: customerInfo.phone,
+            deliveryAddress,
+            items: cart,
+            notes: orderNotes,
+          });
+      if (!result?.success) {
+        setSubmitError(result?.message || 'Unable to complete submission. Please review your details.');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
+
+  if (cart.length === 0) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-6">
+        <div className="w-20 h-20 bg-[#FDF2F4] text-[#D92550] rounded-full flex items-center justify-center mx-auto shadow-inner">
+          <ShoppingBag className="w-10 h-10" />
+        </div>
+        <h2 className="font-serif-skff text-3xl font-bold text-[#1F2421]">Your Cart is Empty</h2>
+        <p className="text-xs text-[#555A6E] max-w-md mx-auto">
+          Add active catalog products to your cart before proceeding to checkout.
+        </p>
+        <button
+          onClick={() => navigateTo('products')}
+          className="bg-[#D92550] hover:bg-[#C11B43] text-white px-8 py-3.5 rounded-full text-xs font-bold uppercase tracking-wider shadow-md inline-flex items-center gap-2"
+        >
+          Browse SKFF Catalog <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
@@ -89,6 +147,27 @@ export default function CheckoutPage() {
         </h1>
         <p className="text-xs text-[#555A6E]">Complete your details to confirm your order or quotation request.</p>
       </div>
+
+      {!auth?.role && !isCartContainsQuoteRequired && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-amber-900">
+          <div className="flex items-start gap-3">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-bold block">Portal Sign-In Required to Submit Order</span>
+              <span className="text-amber-800">
+                Sign in with an Admin or Sales Executive account via Portal Login to place live backend orders. Your cart items will be preserved.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigateTo('login')}
+            className="bg-amber-700 hover:bg-amber-800 text-white px-4 py-2 rounded-xl font-bold text-xs shrink-0"
+          >
+            Go to Portal Login
+          </button>
+        </div>
+      )}
 
       {/* Wizard Steps Navigation Bar */}
       <div className="flex items-center justify-between bg-white border border-[#F0E1E4] rounded-2xl p-4 overflow-x-auto">
@@ -370,17 +449,30 @@ export default function CheckoutPage() {
             {/* Total Breakdown */}
             <div className="bg-white p-4 rounded-2xl border border-gray-200 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span>Subtotal:</span>
+                <span>Estimated Items Subtotal:</span>
                 <span className="font-bold">{formatCurrency(cartSubtotal)}</span>
               </div>
-              <div className="flex justify-between">
-                <span>Dispatch & Shipping:</span>
-                <span className="font-bold">{isCartContainsQuoteRequired ? 'Calculated on Quote' : formatCurrency(dispatchFee)}</span>
+              <div className="flex justify-between text-[#555A6E]">
+                <span>Server Authoritative Pricing:</span>
+                <span className="font-semibold">Calculated by backend on order creation</span>
               </div>
               <div className="flex justify-between pt-2 border-t font-bold text-sm text-[#D92550]">
-                <span>Total Amount:</span>
-                <span>{isCartContainsQuoteRequired ? 'Subject to Quote' : formatCurrency(grandTotal)}</span>
+                <span>Estimated Total:</span>
+                <span>{isCartContainsQuoteRequired ? 'Subject to Quote' : formatCurrency(cartSubtotal)}</span>
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#2D3142] mb-1">
+                Order / Delivery Notes (Optional)
+              </label>
+              <textarea
+                rows={3}
+                value={orderNotes}
+                onChange={(e) => setOrderNotes(e.target.value)}
+                placeholder="Add delivery instructions, batch reference, or formulation notes..."
+                className="w-full text-xs p-3 bg-[#FAF7F5] border border-gray-200 rounded-xl focus:outline-none focus:border-[#D92550]"
+              />
             </div>
 
             <div className="flex justify-between pt-4">
@@ -451,19 +543,38 @@ export default function CheckoutPage() {
               </div>
             )}
 
+            {submitError && (
+              <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-2.5 text-xs text-rose-800">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold block">Order Submission Error</span>
+                  <span>{submitError}</span>
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-between pt-4">
               <button
+                type="button"
+                disabled={isSubmitting}
                 onClick={handleBack}
-                className="px-6 py-3 border border-gray-200 rounded-full text-xs font-bold text-gray-600"
+                className="px-6 py-3 border border-gray-200 rounded-full text-xs font-bold text-gray-600 disabled:opacity-50"
               >
                 Back
               </button>
 
               <button
+                type="button"
+                disabled={isSubmitting}
                 onClick={handleFinalSubmit}
-                className="bg-[#D92550] hover:bg-[#C11B43] text-white px-8 py-3.5 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg flex items-center gap-2"
+                className="bg-[#D92550] hover:bg-[#C11B43] text-white px-8 py-3.5 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg flex items-center gap-2 disabled:opacity-60"
               >
-                {isCartContainsQuoteRequired ? 'Submit Formal Quote Request' : 'Complete & Place Order'}
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {isSubmitting
+                  ? 'Submitting Order...'
+                  : isCartContainsQuoteRequired
+                  ? 'Submit Formal Quote Request'
+                  : 'Complete & Place Order'}
               </button>
             </div>
           </div>

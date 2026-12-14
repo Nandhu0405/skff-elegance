@@ -11,6 +11,12 @@ import {
   notifyAdminNewSampleRequest,
   notifySalesExecutiveSampleStatus,
 } from '../services/emailService.js';
+import { parsePaginationParams, buildPaginationMeta } from '../utils/pagination.js';
+import {
+  TEXT_LIMITS,
+  validateTextField,
+  parsePositiveIntegerInput,
+} from '../utils/textValidation.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -22,10 +28,6 @@ function generateSampleRequestNumber() {
   return `SAMPLE-${datePart}-${randomPart}`;
 }
 
-function isPositiveInteger(value) {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
-}
-
 /**
  * POST /api/sample-requests
  * Admin & Sales Executive: Create a new sample request (status starts as NEW; never deducts inventory).
@@ -34,28 +36,59 @@ export async function createSampleRequest(req, res) {
   try {
     const body = req.body || {};
     const customerName = body.customerName;
-    const customerEmail = body.customerEmail ?? body.email;
-    const customerPhone = body.customerPhone ?? body.phone;
-    const companyName = body.companyName ?? '';
-    const deliveryAddress = body.deliveryAddress ?? body.shippingAddress;
+    const customerEmail = body.customerEmail !== undefined ? body.customerEmail : body.email;
+    const customerPhone = body.customerPhone !== undefined ? body.customerPhone : body.phone;
+    const companyName = body.companyName;
+    const deliveryAddress =
+      body.deliveryAddress !== undefined ? body.deliveryAddress : body.shippingAddress;
     const items = body.items;
-    const requestNotes = body.requestNotes ?? body.notes ?? '';
+    const requestNotes = body.requestNotes !== undefined ? body.requestNotes : body.notes;
 
-    if (!customerName || !String(customerName).trim()) {
-      return res.status(400).json({ success: false, message: 'customerName is required.' });
+    const nameCheck = validateTextField(customerName, 'customerName', TEXT_LIMITS.CUSTOMER_NAME, {
+      required: true,
+    });
+    if (nameCheck.error) {
+      return res.status(400).json({ success: false, message: nameCheck.error });
     }
-    if (!customerEmail || !String(customerEmail).trim()) {
-      return res.status(400).json({ success: false, message: 'customerEmail is required.' });
+    const emailCheck = validateTextField(customerEmail, 'customerEmail', TEXT_LIMITS.EMAIL, {
+      required: true,
+    });
+    if (emailCheck.error) {
+      return res.status(400).json({ success: false, message: emailCheck.error });
     }
-    const normalizedEmail = String(customerEmail).trim().toLowerCase();
+    const normalizedEmail = emailCheck.value.toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       return res.status(400).json({ success: false, message: 'Please provide a valid customerEmail.' });
     }
-    if (!customerPhone || !String(customerPhone).trim()) {
-      return res.status(400).json({ success: false, message: 'customerPhone is required.' });
+    const phoneCheck = validateTextField(customerPhone, 'customerPhone', TEXT_LIMITS.PHONE, {
+      required: true,
+    });
+    if (phoneCheck.error) {
+      return res.status(400).json({ success: false, message: phoneCheck.error });
     }
-    if (!deliveryAddress || !String(deliveryAddress).trim()) {
-      return res.status(400).json({ success: false, message: 'deliveryAddress is required.' });
+    const companyCheck = validateTextField(companyName, 'companyName', TEXT_LIMITS.COMPANY_NAME, {
+      allowEmpty: true,
+    });
+    if (companyCheck.error) {
+      return res.status(400).json({ success: false, message: companyCheck.error });
+    }
+    const addressCheck = validateTextField(
+      deliveryAddress,
+      'deliveryAddress',
+      TEXT_LIMITS.DELIVERY_ADDRESS,
+      { required: true }
+    );
+    if (addressCheck.error) {
+      return res.status(400).json({ success: false, message: addressCheck.error });
+    }
+    const requestNotesCheck = validateTextField(
+      requestNotes,
+      'requestNotes',
+      TEXT_LIMITS.NOTES,
+      { allowEmpty: true }
+    );
+    if (requestNotesCheck.error) {
+      return res.status(400).json({ success: false, message: requestNotesCheck.error });
     }
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
@@ -70,8 +103,7 @@ export async function createSampleRequest(req, res) {
     for (let i = 0; i < items.length; i += 1) {
       const rawItem = items[i] || {};
       const productId = rawItem.productId ?? rawItem.product;
-      const quantity = Number(rawItem.quantity);
-      const packSize = rawItem.packSize ? String(rawItem.packSize).trim() : '';
+      const quantity = parsePositiveIntegerInput(rawItem.quantity);
 
       if (!productId || !mongoose.Types.ObjectId.isValid(String(productId))) {
         return res.status(400).json({
@@ -79,16 +111,34 @@ export async function createSampleRequest(req, res) {
           message: `Invalid product ID at item index ${i}.`,
         });
       }
-      if (!packSize) {
+      const packSizeCheck = validateTextField(
+        rawItem.packSize,
+        `packSize at item index ${i}`,
+        TEXT_LIMITS.PACK_SIZE,
+        { required: true, emptyError: `packSize is required at item index ${i}.` }
+      );
+      if (packSizeCheck.error) {
         return res.status(400).json({
           success: false,
-          message: `packSize is required at item index ${i}.`,
+          message: packSizeCheck.error,
         });
       }
-      if (!isPositiveInteger(quantity)) {
+      if (quantity === null) {
         return res.status(400).json({
           success: false,
           message: `Item quantity at index ${i} must be an integer >= 1.`,
+        });
+      }
+      const itemNotesCheck = validateTextField(
+        rawItem.notes,
+        `Item notes at index ${i}`,
+        TEXT_LIMITS.ITEM_NOTES,
+        { allowEmpty: true }
+      );
+      if (itemNotesCheck.error) {
+        return res.status(400).json({
+          success: false,
+          message: itemNotesCheck.error,
         });
       }
 
@@ -96,9 +146,9 @@ export async function createSampleRequest(req, res) {
       uniqueProductIds.add(idStr);
       parsedItems.push({
         productId: idStr,
-        packSize,
+        packSize: packSizeCheck.value,
         quantity,
-        notes: rawItem.notes ? String(rawItem.notes).trim() : '',
+        notes: itemNotesCheck.value ?? '',
       });
     }
 
@@ -137,13 +187,13 @@ export async function createSampleRequest(req, res) {
       sampleRequestNumber: generateSampleRequestNumber(),
       requestedBy: req.user._id,
       requestedByRole: req.user.role,
-      customerName: String(customerName).trim(),
+      customerName: nameCheck.value,
       customerEmail: normalizedEmail,
-      customerPhone: String(customerPhone).trim(),
-      companyName: companyName ? String(companyName).trim() : '',
-      deliveryAddress: String(deliveryAddress).trim(),
+      customerPhone: phoneCheck.value,
+      companyName: companyCheck.value ?? '',
+      deliveryAddress: addressCheck.value,
       items: sampleItems,
-      requestNotes: requestNotes ? String(requestNotes).trim() : '',
+      requestNotes: requestNotesCheck.value ?? '',
       adminNotes: '',
       status: SAMPLE_REQUEST_STATUSES.NEW,
       reviewedBy: null,
@@ -175,6 +225,11 @@ export async function createSampleRequest(req, res) {
  */
 export async function getAllSampleRequests(req, res) {
   try {
+    const pagination = parsePaginationParams(req.query);
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
     const { search, q, status } = req.query || {};
     const filter = {};
 
@@ -207,14 +262,24 @@ export async function getAllSampleRequests(req, res) {
       ];
     }
 
-    const sampleRequests = await SampleRequest.find(filter)
-      .populate('requestedBy', 'name email username role')
-      .populate('reviewedBy', 'name email username role')
-      .sort({ createdAt: -1 });
+    const [totalRecords, sampleRequests] = await Promise.all([
+      SampleRequest.countDocuments(filter),
+      SampleRequest.find(filter)
+        .populate('requestedBy', 'name email username role')
+        .populate('reviewedBy', 'name email username role')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+    ]);
 
     return res.status(200).json({
       success: true,
       count: sampleRequests.length,
+      pagination: buildPaginationMeta({
+        totalRecords,
+        page: pagination.page,
+        limit: pagination.limit,
+      }),
       sampleRequests,
     });
   } catch {
@@ -331,14 +396,25 @@ export async function updateSampleRequest(req, res) {
     }
 
     if (customerName !== undefined) {
-      if (!String(customerName).trim()) {
-        return res.status(400).json({ success: false, message: 'customerName cannot be empty.' });
+      const check = validateTextField(customerName, 'customerName', TEXT_LIMITS.CUSTOMER_NAME, {
+        required: true,
+        emptyError: 'customerName cannot be empty.',
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
       }
-      sampleRequest.customerName = String(customerName).trim();
+      sampleRequest.customerName = check.value;
     }
 
     if (customerEmail !== undefined) {
-      const normalizedEmail = String(customerEmail).trim().toLowerCase();
+      const check = validateTextField(customerEmail, 'customerEmail', TEXT_LIMITS.EMAIL, {
+        required: true,
+        emptyError: 'Invalid customerEmail format.',
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
+      }
+      const normalizedEmail = check.value.toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
         return res.status(400).json({ success: false, message: 'Invalid customerEmail format.' });
       }
@@ -346,29 +422,60 @@ export async function updateSampleRequest(req, res) {
     }
 
     if (customerPhone !== undefined) {
-      if (!String(customerPhone).trim()) {
-        return res.status(400).json({ success: false, message: 'customerPhone cannot be empty.' });
+      const check = validateTextField(customerPhone, 'customerPhone', TEXT_LIMITS.PHONE, {
+        required: true,
+        emptyError: 'customerPhone cannot be empty.',
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
       }
-      sampleRequest.customerPhone = String(customerPhone).trim();
+      sampleRequest.customerPhone = check.value;
     }
 
     if (companyName !== undefined) {
-      sampleRequest.companyName = companyName ? String(companyName).trim() : '';
+      const check = validateTextField(companyName, 'companyName', TEXT_LIMITS.COMPANY_NAME, {
+        allowEmpty: true,
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
+      }
+      sampleRequest.companyName = check.value;
     }
 
     if (deliveryAddress !== undefined) {
-      if (!String(deliveryAddress).trim()) {
-        return res.status(400).json({ success: false, message: 'deliveryAddress cannot be empty.' });
+      const check = validateTextField(
+        deliveryAddress,
+        'deliveryAddress',
+        TEXT_LIMITS.DELIVERY_ADDRESS,
+        {
+          required: true,
+          emptyError: 'deliveryAddress cannot be empty.',
+        }
+      );
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
       }
-      sampleRequest.deliveryAddress = String(deliveryAddress).trim();
+      sampleRequest.deliveryAddress = check.value;
     }
 
     if (requestNotes !== undefined) {
-      sampleRequest.requestNotes = requestNotes ? String(requestNotes).trim() : '';
+      const check = validateTextField(requestNotes, 'requestNotes', TEXT_LIMITS.NOTES, {
+        allowEmpty: true,
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
+      }
+      sampleRequest.requestNotes = check.value;
     }
 
     if (adminNotes !== undefined) {
-      sampleRequest.adminNotes = adminNotes ? String(adminNotes).trim() : '';
+      const check = validateTextField(adminNotes, 'adminNotes', TEXT_LIMITS.NOTES, {
+        allowEmpty: true,
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
+      }
+      sampleRequest.adminNotes = check.value;
     }
 
     sampleRequest.reviewedBy = req.user._id;
@@ -405,8 +512,19 @@ export async function updateSampleRequestStatus(req, res) {
     }
 
     const { status, adminNotes } = req.body || {};
-    if (!status || !String(status).trim()) {
+    if (!status || typeof status !== 'string' || !status.trim()) {
       return res.status(400).json({ success: false, message: 'status is required.' });
+    }
+
+    let sanitizedAdminNotes;
+    if (adminNotes !== undefined) {
+      const adminNotesCheck = validateTextField(adminNotes, 'adminNotes', TEXT_LIMITS.NOTES, {
+        allowEmpty: true,
+      });
+      if (adminNotesCheck.error) {
+        return res.status(400).json({ success: false, message: adminNotesCheck.error });
+      }
+      sanitizedAdminNotes = adminNotesCheck.value;
     }
 
     const targetStatus = normalizeSampleRequestStatus(status);
@@ -440,8 +558,8 @@ export async function updateSampleRequestStatus(req, res) {
       });
     }
 
-    if (adminNotes !== undefined) {
-      sampleRequest.adminNotes = adminNotes ? String(adminNotes).trim() : '';
+    if (sanitizedAdminNotes !== undefined) {
+      sampleRequest.adminNotes = sanitizedAdminNotes;
     }
 
     sampleRequest.status = targetStatus;
@@ -457,7 +575,11 @@ export async function updateSampleRequestStatus(req, res) {
       message: `Sample request status updated to ${sampleRequest.status}.`,
       sampleRequest,
     });
-  } catch {
+  } catch (error) {
+    if (error.name === 'ValidationError') {
+      const firstMsg = Object.values(error.errors)[0]?.message || 'Invalid sample request status data.';
+      return res.status(400).json({ success: false, message: firstMsg });
+    }
     return res.status(500).json({
       success: false,
       message: 'Failed to update sample request status.',

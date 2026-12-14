@@ -14,33 +14,33 @@ import {
 } from 'lucide-react';
 
 export default function LoginPage() {
-  const { loginUser, navigateTo, auth } = useApp();
+  const { loginUser, navigateTo } = useApp();
 
-  // Role Switch State: 'ADMIN' | 'WORKER'
+  // Role Switch State: 'ADMIN' | 'SALES_EXECUTIVE'
   const [selectedRole, setSelectedRole] = useState('ADMIN');
-  
-  const [username, setUsername] = useState('admin@skff');
-  const [password, setPassword] = useState('Admin@123');
+
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleRoleSwitch = (role) => {
     setSelectedRole(role);
     setErrorMsg('');
-    if (role === 'ADMIN') {
-      setUsername('admin@skff');
-      setPassword('Admin@123');
-    } else {
-      setUsername('worker01@skff');
-      setPassword('Worker@123');
-    }
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
-    const result = loginUser(username, password, selectedRole);
-    if (!result.success) {
-      setErrorMsg(result.message);
+    setIsSubmitting(true);
+    try {
+      const result = await loginUser(username, password, selectedRole);
+      if (!result?.success) {
+        setErrorMsg(result?.message || 'Authentication failed. Please try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -58,7 +58,7 @@ export default function LoginPage() {
             Portal Authentication
           </h2>
           <p className="text-xs text-[#555A6E]">
-            Secure access portal for SKFF Administrators, Workers, and Sales Managers.
+            Secure access portal for SKFF Administrators and Sales Executives.
           </p>
         </div>
 
@@ -90,15 +90,15 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => handleRoleSwitch('WORKER')}
+                onClick={() => handleRoleSwitch('SALES_EXECUTIVE')}
                 className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                  selectedRole === 'WORKER'
+                  selectedRole === 'SALES_EXECUTIVE'
                     ? 'bg-amber-600 text-white shadow-md'
                     : 'text-[#555A6E] hover:text-[#2D3142] hover:bg-white/60'
                 }`}
               >
                 <Briefcase className="w-4 h-4" />
-                Login as Worker
+                Sales Executive
               </button>
             </div>
           </div>
@@ -114,15 +114,15 @@ export default function LoginPage() {
                 <ShieldCheck className="w-5 h-5 text-[#D92550] shrink-0" />
                 <div>
                   <span className="font-bold block">Administrator Mode</span>
-                  <span className="text-[10px] text-[#555A6E] font-normal">Full order management, product CRUD, worker monitoring & settings.</span>
+                  <span className="text-[10px] text-[#555A6E] font-normal">Full order management, product CRUD, inventory & user management.</span>
                 </div>
               </>
             ) : (
               <>
                 <Briefcase className="w-5 h-5 text-amber-700 shrink-0" />
                 <div>
-                  <span className="font-bold block">Worker / Sales Manager Mode</span>
-                  <span className="text-[10px] text-amber-800 font-normal">Create client orders, log specifications, track assigned order workflow.</span>
+                  <span className="font-bold block">Sales Executive Mode</span>
+                  <span className="text-[10px] text-amber-800 font-normal">Create client orders, manage quotations & samples, view catalog.</span>
                 </div>
               </>
             )}
@@ -141,7 +141,7 @@ export default function LoginPage() {
             
             <div>
               <label className="block text-xs font-bold text-[#2D3142] mb-1.5">
-                {selectedRole === 'ADMIN' ? 'Admin Username / Email' : 'Worker Username / Email'}
+                {selectedRole === 'ADMIN' ? 'Admin Email or Username' : 'Sales Executive Email or Username'}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
@@ -152,7 +152,7 @@ export default function LoginPage() {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder={selectedRole === 'ADMIN' ? 'admin@skff' : 'worker01@skff'}
+                  placeholder={selectedRole === 'ADMIN' ? 'Enter admin email or username' : 'Enter sales executive email or username'}
                   className="w-full pl-10 pr-4 py-2.5 bg-[#FAF7F5] border border-[#F0E1E4] rounded-xl text-xs font-semibold text-[#2D3142] focus:outline-none focus:ring-2 focus:ring-[#D92550]/30 focus:bg-white"
                 />
               </div>
@@ -179,72 +179,22 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className={`w-full py-3 rounded-xl text-xs font-bold tracking-wider uppercase text-white transition-all shadow-md flex items-center justify-center gap-2 ${
+              disabled={isSubmitting}
+              className={`w-full py-3 rounded-xl text-xs font-bold tracking-wider uppercase text-white transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed ${
                 selectedRole === 'ADMIN'
                   ? 'bg-[#D92550] hover:bg-[#C11B43]'
                   : 'bg-amber-600 hover:bg-amber-700'
               }`}
             >
-              Sign In to {selectedRole === 'ADMIN' ? 'Admin Dashboard' : 'Worker Portal'}
+              {isSubmitting
+                ? 'Signing In...'
+                : `Sign In to ${selectedRole === 'ADMIN' ? 'Admin Dashboard' : 'Sales Executive Portal'}`}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
-          {/* Demo Quick-Fill Credentials Card */}
-          <div className="pt-4 border-t border-gray-100 space-y-2 text-xs">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#8A90A3] block text-center">
-              ⚡ Quick Demo Login Presets
-            </span>
-
-            <div className="grid grid-cols-1 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedRole('ADMIN');
-                  setUsername('admin@skff');
-                  setPassword('Admin@123');
-                }}
-                className="w-full text-left p-2.5 rounded-xl bg-[#FAF7F5] hover:bg-[#FDF2F4] border border-[#F0E1E4] hover:border-[#F9D5E1] transition-all flex items-center justify-between"
-              >
-                <div>
-                  <span className="font-bold text-[#D92550] text-[11px] block">Admin Account</span>
-                  <span className="text-[10px] text-gray-500 font-mono">admin@skff / Admin@123</span>
-                </div>
-                <span className="text-[10px] bg-[#FCE7EC] text-[#D92550] font-bold px-2 py-0.5 rounded">Fill</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedRole('WORKER');
-                  setUsername('worker01@skff');
-                  setPassword('Worker@123');
-                }}
-                className="w-full text-left p-2.5 rounded-xl bg-[#FAF7F5] hover:bg-amber-50 border border-[#F0E1E4] hover:border-amber-200 transition-all flex items-center justify-between"
-              >
-                <div>
-                  <span className="font-bold text-amber-900 text-[11px] block">Worker 1: Rajesh Kumar</span>
-                  <span className="text-[10px] text-gray-500 font-mono">worker01@skff / Worker@123</span>
-                </div>
-                <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">Fill</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedRole('WORKER');
-                  setUsername('worker02@skff');
-                  setPassword('Worker@123');
-                }}
-                className="w-full text-left p-2.5 rounded-xl bg-[#FAF7F5] hover:bg-amber-50 border border-[#F0E1E4] hover:border-amber-200 transition-all flex items-center justify-between"
-              >
-                <div>
-                  <span className="font-bold text-amber-900 text-[11px] block">Worker 2: Priya Sharma</span>
-                  <span className="text-[10px] text-gray-500 font-mono">worker02@skff / Worker@123</span>
-                </div>
-                <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">Fill</span>
-              </button>
-            </div>
+          <div className="pt-3 border-t border-gray-100 text-center text-[11px] text-[#8A90A3]">
+            Authenticated with JWT Bearer sessions via SKFF Portal API.
           </div>
 
         </div>

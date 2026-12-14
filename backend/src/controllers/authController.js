@@ -1,5 +1,9 @@
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import User, { USER_ROLES, normalizeRole } from '../models/User.js';
+import User, { USER_ROLES, normalizeRole, validatePassword } from '../models/User.js';
+import RevokedToken from '../models/RevokedToken.js';
+import { parsePaginationParams, buildPaginationMeta } from '../utils/pagination.js';
+import { TEXT_LIMITS, validateTextField } from '../utils/textValidation.js';
 
 function signToken(user) {
   const jwtSecret = process.env.JWT_SECRET;
@@ -9,10 +13,14 @@ function signToken(user) {
     throw err;
   }
 
+  const canonicalRole = normalizeRole(user.role) || user.role;
+
   return jwt.sign(
     {
       id: user._id.toString(),
-      role: user.role,
+      role: canonicalRole,
+      tokenVersion: user.tokenVersion ?? 0,
+      jti: crypto.randomUUID(),
     },
     jwtSecret,
     { expiresIn: '7d' }
@@ -25,7 +33,7 @@ function sanitizeUser(user) {
     name: user.name,
     email: user.email,
     username: user.username || null,
-    role: user.role,
+    role: normalizeRole(user.role) || user.role,
     title: user.title || '',
     phone: user.phone || '',
     department: user.department || '',
@@ -36,51 +44,86 @@ function sanitizeUser(user) {
 
 /**
  * POST /api/auth/register
- * Registers a new Sales Executive (default) or bootstraps the initial Admin.
- * Creating additional Admin accounts requires an authenticated Admin token.
+ * Admin-only: Registers a new SALES_EXECUTIVE account.
+ * Public registration and ADMIN account creation via this endpoint are disabled.
  */
 export async function registerUser(req, res) {
   try {
-    const { name, email, username, password, role, title, phone, department } = req.body || {};
-
-    if (!name || !String(name).trim()) {
-      return res.status(400).json({ success: false, message: 'Name is required.' });
-    }
-    if (!email || !String(email).trim()) {
-      return res.status(400).json({ success: false, message: 'Email is required.' });
-    }
-    if (!password || typeof password !== 'string' || password.length < 6) {
-      return res.status(400).json({
+    if (!req.user) {
+      return res.status(401).json({
         success: false,
-        message: 'Password is required and must be at least 6 characters long.',
+        message: 'Authentication required.',
       });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
+    if (normalizeRole(req.user.role) !== USER_ROLES.ADMIN) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. Only Administrators can register new Sales Executive accounts.',
+      });
+    }
+
+    const { name, email, username, password, role, title, phone, department } = req.body || {};
+
+    const nameCheck = validateTextField(name, 'Name', TEXT_LIMITS.USER_NAME, { required: true });
+    if (nameCheck.error) {
+      return res.status(400).json({ success: false, message: nameCheck.error });
+    }
+    const emailCheck = validateTextField(email, 'Email', TEXT_LIMITS.EMAIL, { required: true });
+    if (emailCheck.error) {
+      return res.status(400).json({ success: false, message: emailCheck.error });
+    }
+    const usernameCheck = validateTextField(username, 'Username', TEXT_LIMITS.USERNAME, {
+      allowEmpty: true,
+    });
+    if (usernameCheck.error) {
+      return res.status(400).json({ success: false, message: usernameCheck.error });
+    }
+    const titleCheck = validateTextField(title, 'Title', TEXT_LIMITS.USER_TITLE, {
+      allowEmpty: true,
+    });
+    if (titleCheck.error) {
+      return res.status(400).json({ success: false, message: titleCheck.error });
+    }
+    const phoneCheck = validateTextField(phone, 'Phone', TEXT_LIMITS.PHONE, {
+      allowEmpty: true,
+    });
+    if (phoneCheck.error) {
+      return res.status(400).json({ success: false, message: phoneCheck.error });
+    }
+    const departmentCheck = validateTextField(department, 'Department', TEXT_LIMITS.DEPARTMENT, {
+      allowEmpty: true,
+    });
+    if (departmentCheck.error) {
+      return res.status(400).json({ success: false, message: departmentCheck.error });
+    }
+
+    const passwordCheck = validatePassword(password);
+    if (!passwordCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: passwordCheck.message,
+      });
+    }
+
+    const normalizedEmail = emailCheck.value.toLowerCase();
     const emailRegex = /^\S+@\S+\.\S+$/;
     if (!emailRegex.test(normalizedEmail)) {
       return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
     }
 
-    let targetRole = USER_ROLES.SALES_EXECUTIVE;
-    if (role !== undefined && role !== null && String(role).trim() !== '') {
+    if (role !== undefined && role !== null && (typeof role !== 'string' || role.trim() !== '')) {
       const parsedRole = normalizeRole(role);
       if (!parsedRole) {
         return res.status(400).json({
           success: false,
-          message: 'Invalid role. Allowed roles are ADMIN and SALES_EXECUTIVE.',
+          message: 'Invalid role. Only SALES_EXECUTIVE accounts can be registered.',
         });
       }
-      targetRole = parsedRole;
-    }
-
-    if (targetRole === USER_ROLES.ADMIN) {
-      const adminCount = await User.countDocuments({ role: USER_ROLES.ADMIN });
-      const isRequesterAdmin = req.user?.role === USER_ROLES.ADMIN;
-      if (adminCount > 0 && !isRequesterAdmin) {
+      if (parsedRole !== USER_ROLES.SALES_EXECUTIVE) {
         return res.status(403).json({
           success: false,
-          message: 'Admin account registration requires an authenticated Administrator.',
+          message: 'Privilege escalation blocked. Cannot create ADMIN accounts via registration.',
         });
       }
     }
@@ -94,7 +137,7 @@ export async function registerUser(req, res) {
     }
 
     const normalizedUsername =
-      username && String(username).trim() ? String(username).trim().toLowerCase() : undefined;
+      usernameCheck.value ? usernameCheck.value.toLowerCase() : undefined;
 
     if (normalizedUsername) {
       const existingUsername = await User.findOne({ username: normalizedUsername });
@@ -107,22 +150,19 @@ export async function registerUser(req, res) {
     }
 
     const user = await User.create({
-      name: String(name).trim(),
+      name: nameCheck.value,
       email: normalizedEmail,
       username: normalizedUsername,
       password,
-      role: targetRole,
-      title: title ? String(title).trim() : '',
-      phone: phone ? String(phone).trim() : '',
-      department: department ? String(department).trim() : '',
+      role: USER_ROLES.SALES_EXECUTIVE,
+      title: titleCheck.value ?? '',
+      phone: phoneCheck.value ?? '',
+      department: departmentCheck.value ?? '',
     });
-
-    const token = signToken(user);
 
     return res.status(201).json({
       success: true,
-      message: 'User registered successfully.',
-      token,
+      message: 'Sales Executive registered successfully.',
       user: sanitizeUser(user),
     });
   } catch (error) {
@@ -148,10 +188,16 @@ async function performLogin(req, res, enforcedRole = null) {
     const { email, username, identifier, password, role } = req.body || {};
     const loginIdentifier = identifier || email || username;
 
-    if (!loginIdentifier || !String(loginIdentifier).trim()) {
+    if (!loginIdentifier || typeof loginIdentifier !== 'string' || !loginIdentifier.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Email or username is required.',
+      });
+    }
+    if (loginIdentifier.trim().length > TEXT_LIMITS.EMAIL) {
+      return res.status(400).json({
+        success: false,
+        message: `Email or username cannot exceed ${TEXT_LIMITS.EMAIL} characters.`,
       });
     }
     if (!password || typeof password !== 'string' || !password.trim()) {
@@ -162,7 +208,7 @@ async function performLogin(req, res, enforcedRole = null) {
     }
 
     let expectedRole = enforcedRole;
-    if (!expectedRole && role !== undefined && role !== null && String(role).trim() !== '') {
+    if (!expectedRole && role !== undefined && role !== null && (typeof role !== 'string' || role.trim() !== '')) {
       expectedRole = normalizeRole(role);
       if (!expectedRole) {
         return res.status(400).json({
@@ -172,7 +218,7 @@ async function performLogin(req, res, enforcedRole = null) {
       }
     }
 
-    const cleanedIdentifier = String(loginIdentifier).trim().toLowerCase();
+    const cleanedIdentifier = loginIdentifier.trim().toLowerCase();
     const user = await User.findOne({
       $or: [{ email: cleanedIdentifier }, { username: cleanedIdentifier }],
     }).select('+password');
@@ -199,10 +245,13 @@ async function performLogin(req, res, enforcedRole = null) {
       });
     }
 
-    if (expectedRole && user.role !== expectedRole) {
+    const userRole = normalizeRole(user.role);
+    if (!userRole || (expectedRole && userRole !== expectedRole)) {
       return res.status(403).json({
         success: false,
-        message: `Access denied. This account does not have ${expectedRole} permissions.`,
+        message: expectedRole
+          ? `Access denied. This account does not have ${expectedRole} permissions.`
+          : 'Access denied. User account has an invalid role.',
       });
     }
 
@@ -245,13 +294,45 @@ export async function loginSalesExecutive(req, res) {
 
 /**
  * POST /api/auth/logout
- * Frontend-compatible logout endpoint; client clears stored JWT session.
+ * Revokes the caller's active JWT session token in MongoDB.
  */
-export function logout(_req, res) {
-  return res.status(200).json({
-    success: true,
-    message: 'Logged out successfully.',
-  });
+export async function logout(req, res) {
+  try {
+    const jti = req.tokenPayload?.jti;
+    const exp = req.tokenPayload?.exp;
+
+    if (jti) {
+      const expiresAt = exp
+        ? new Date(exp * 1000)
+        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+      await RevokedToken.updateOne(
+        { tokenId: jti },
+        {
+          $setOnInsert: {
+            tokenId: jti,
+            user: req.user._id,
+            expiresAt,
+          },
+        },
+        { upsert: true }
+      );
+    } else if (req.user) {
+      // Fallback for legacy tokens issued without a jti claim
+      req.user.tokenVersion = (req.user.tokenVersion ?? 0) + 1;
+      await req.user.save();
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Logged out successfully.',
+    });
+  } catch {
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to complete logout.',
+    });
+  }
 }
 
 /**
@@ -269,12 +350,29 @@ export function getCurrentUser(req, res) {
  * GET /api/auth/users
  * Admin-only endpoint to list all portal users (password hashes excluded).
  */
-export async function listUsers(_req, res) {
+export async function listUsers(req, res) {
   try {
-    const users = await User.find().sort({ createdAt: -1 });
+    const pagination = parsePaginationParams(req.query);
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
+    const [totalRecords, users] = await Promise.all([
+      User.countDocuments(),
+      User.find()
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+    ]);
+
     return res.status(200).json({
       success: true,
       count: users.length,
+      pagination: buildPaginationMeta({
+        totalRecords,
+        page: pagination.page,
+        limit: pagination.limit,
+      }),
       users: users.map(sanitizeUser),
     });
   } catch {
@@ -302,14 +400,17 @@ export async function resetAdminPassword(req, res) {
 
     const { email, newPassword } = req.body || {};
 
-    if (!email || !String(email).trim()) {
+    const emailCheck = validateTextField(email, 'Registered Admin email', TEXT_LIMITS.EMAIL, {
+      required: true,
+    });
+    if (emailCheck.error) {
       return res.status(400).json({
         success: false,
-        message: 'Registered Admin email is required.',
+        message: emailCheck.error,
       });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedEmail = emailCheck.value.toLowerCase();
     const emailRegex = /^\S+@\S+\.\S+$/;
     if (!emailRegex.test(normalizedEmail)) {
       return res.status(400).json({
@@ -318,10 +419,11 @@ export async function resetAdminPassword(req, res) {
       });
     }
 
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    const passwordCheck = validatePassword(newPassword);
+    if (!passwordCheck.valid) {
       return res.status(400).json({
         success: false,
-        message: 'New password is required and must be at least 6 characters long.',
+        message: passwordCheck.message,
       });
     }
 
@@ -345,6 +447,7 @@ export async function resetAdminPassword(req, res) {
     }
 
     adminUser.password = newPassword;
+    adminUser.tokenVersion = (adminUser.tokenVersion ?? 0) + 1;
     await adminUser.save();
 
     return res.status(200).json({

@@ -1,69 +1,76 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatCurrency } from '../utils/formatCurrency';
-import { 
-  Briefcase, 
-  PlusCircle, 
-  ShoppingBag, 
-  Package, 
-  UserCheck, 
-  Search, 
-  Check, 
-  Clock, 
-  AlertCircle, 
-  FileText, 
-  LogOut, 
-  PhoneCall, 
-  Mail, 
-  Building2, 
-  CheckCircle2,
-  SlidersHorizontal,
-  ChevronRight
+import { ORDER_STATUS_LIST, getOrderStatusBadgeClass } from '../utils/orderMapper';
+import OrderTrackingPanel from '../components/OrderTrackingPanel';
+import { QuotationsSection, SampleRequestsSection } from '../components/QuotationSampleLists';
+import {
+  Briefcase,
+  PlusCircle,
+  ShoppingBag,
+  Package,
+  Search,
+  AlertCircle,
+  LogOut,
+  Building2,
+  ChevronRight,
+  Truck,
+  Eye,
+  RefreshCw,
+  Loader2,
+  Sparkles,
+  FlaskConical,
+  Heart,
 } from 'lucide-react';
 
 export default function WorkerDashboardPage() {
-  const { 
-    auth, 
-    logoutUser, 
-    orders, 
-    products, 
-    createWorkerOrder, 
-    navigateTo 
+  const {
+    auth,
+    logoutUser,
+    orders,
+    ordersPagination,
+    ordersLoading,
+    ordersError,
+    fetchOrders,
+    fetchOrderById,
+    fetchOrderTracking,
+    quoteRequests,
+    quotationsPagination,
+    sampleRequests,
+    samplePagination,
+    products,
+    productsPagination,
+    productsLoading,
+    productsError,
+    fetchProducts,
+    inventory,
+    fetchInventory,
+    wishlist,
+    wishlistProducts,
+    wishlistLoading,
+    wishlistError,
+    fetchWishlist,
+    toggleWishlist,
+    isWishlisted,
+    createWorkerOrder,
+    navigateTo,
   } = useApp();
 
-  // Role Security Check Guard
-  if (auth?.role !== 'WORKER') {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-16 text-center space-y-6">
-        <div className="bg-white border border-[#F0E1E4] rounded-3xl p-8 shadow-2xl space-y-4 max-w-md mx-auto">
-          <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
-            <Briefcase className="w-8 h-8" />
-          </div>
-          <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">Worker Access Required</h2>
-          <p className="text-xs text-[#555A6E] leading-relaxed">
-            You must be logged in with a Worker or Sales Manager account to access client order creation, assigned order tracking, and product lookup tools.
-          </p>
-          <div className="pt-2">
-            <button
-              onClick={() => navigateTo('login')}
-              className="bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs uppercase px-6 py-3 rounded-xl shadow-md w-full"
-            >
-              Go to Portal Login (Worker Access)
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // All React state hooks MUST be declared unconditionally before role guard returns
+  const [activeTab, setActiveTab] = useState('my-orders'); // 'my-orders' | 'create-order' | 'quotes' | 'samples' | 'catalog-lookup' | 'wishlist'
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('ALL');
+  const [expandedDetailOrderId, setExpandedDetailOrderId] = useState(null);
+  const [orderDetailsById, setOrderDetailsById] = useState({});
+  const [detailLoadingId, setDetailLoadingId] = useState(null);
+  const [detailErrorById, setDetailErrorById] = useState({});
+  const [expandedTrackingOrderId, setExpandedTrackingOrderId] = useState(null);
+  const [trackingByOrderId, setTrackingByOrderId] = useState({});
+  const [trackingLoadingId, setTrackingLoadingId] = useState(null);
+  const [trackingErrorById, setTrackingErrorById] = useState({});
 
-  const currentWorker = auth.currentUser;
-
-  const [activeTab, setActiveTab] = useState('my-orders'); // 'my-orders' | 'create-order' | 'catalog-lookup'
-
-  // Filter orders for this worker
-  const workerOrders = orders.filter(
-    (o) => o.createdByWorkerId === currentWorker.id || o.assignedWorkerId === currentWorker.id
-  );
+  const [createError, setCreateError] = useState('');
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
 
   // New Client Order Form State
   const [clientOrderForm, setClientOrderForm] = useState({
@@ -76,32 +83,71 @@ export default function WorkerDashboardPage() {
     clientNotes: ''
   });
 
-  const [selectedItems, setSelectedItems] = useState([
-    {
-      productId: 'flv-001',
-      name: 'Bourbon Vanilla Gold Extract',
-      sku: 'SKFF-FLV-VN01',
-      packSize: '1 kg Bottle',
-      price: 145.00,
-      quantity: 5
-    }
-  ]);
-
+  const [selectedItems, setSelectedItems] = useState([]);
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogCategory, setCatalogCategory] = useState('ALL');
 
-  // Add Item to Client Order
+  // Role Security Check Guard (supports backend SALES_EXECUTIVE and legacy WORKER alias)
+  const isSalesExec =
+    auth?.role === 'SALES_EXECUTIVE' || auth?.role === 'WORKER' || auth?.role === 'SALES_MANAGER';
+  if (!isSalesExec) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 text-center space-y-6">
+        <div className="bg-white border border-[#F0E1E4] rounded-3xl p-8 shadow-2xl space-y-4 max-w-md mx-auto">
+          <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+            <Briefcase className="w-8 h-8" />
+          </div>
+          <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">Sales Executive Access Required</h2>
+          <p className="text-xs text-[#555A6E] leading-relaxed">
+            You must be logged in with a Sales Executive account to access client order creation, assigned order tracking, and product lookup tools.
+          </p>
+          <div className="pt-2">
+            <button
+              onClick={() => navigateTo('login')}
+              className="bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs uppercase px-6 py-3 rounded-xl shadow-md w-full"
+            >
+              Go to Portal Login (Sales Executive Access)
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const currentWorker = auth.currentUser;
+  // Backend GET /api/orders automatically scopes SALES_EXECUTIVE to orders they created
+  const workerOrders = orders;
+  const inventoryByProductId = new Map(inventory.map((inv) => [String(inv.id), inv]));
+
+  // Add Item to Client Order (uses MongoDB product ID and rejects OUT_OF_STOCK)
   const handleAddItem = (product) => {
-    setSelectedItems((prev) => [
-      ...prev,
-      {
-        productId: product.id,
-        name: product.name,
-        sku: product.sku,
-        packSize: product.packSizes ? product.packSizes[0] : '1 kg Bottle',
-        price: product.price || 500,
-        quantity: 1
+    setCreateError('');
+    if (!product || product.availabilityStatus === 'OUT_OF_STOCK') {
+      setCreateError(`"${product?.name || 'Selected product'}" is currently OUT_OF_STOCK.`);
+      return;
+    }
+    const defaultPackSize = product.packSizes?.length ? product.packSizes[0] : '1 kg Bottle';
+    setSelectedItems((prev) => {
+      const existingIdx = prev.findIndex(
+        (it) => it.productId === product.id && it.packSize === defaultPackSize
+      );
+      if (existingIdx > -1) {
+        return prev.map((it, idx) =>
+          idx === existingIdx ? { ...it, quantity: it.quantity + 1 } : it
+        );
       }
-    ]);
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          sku: product.sku,
+          packSize: defaultPackSize,
+          price: typeof product.price === 'number' ? product.price : 0,
+          quantity: 1,
+        },
+      ];
+    });
   };
 
   const handleRemoveItem = (index) => {
@@ -118,30 +164,95 @@ export default function WorkerDashboardPage() {
     return selectedItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
   };
 
-  const handleCreateOrderSubmit = (e) => {
+  const handleFilterOrders = async (nextPage = 1, nextStatus = orderStatusFilter, nextSearch = orderSearch) => {
+    await fetchOrders({
+      page: nextPage,
+      limit: ordersPagination?.pageSize || 20,
+      status: nextStatus,
+      search: nextSearch,
+    });
+  };
+
+  const handleToggleOrderDetail = async (orderId) => {
+    if (expandedDetailOrderId === orderId) {
+      setExpandedDetailOrderId(null);
+      return;
+    }
+    setExpandedDetailOrderId(orderId);
+    setDetailLoadingId(orderId);
+    setDetailErrorById((prev) => ({ ...prev, [orderId]: '' }));
+    const res = await fetchOrderById(orderId);
+    if (res.success && res.order) {
+      setOrderDetailsById((prev) => ({ ...prev, [orderId]: res.order }));
+    } else {
+      setDetailErrorById((prev) => ({ ...prev, [orderId]: res.message || 'Failed to load order details.' }));
+    }
+    setDetailLoadingId(null);
+  };
+
+  const handleLoadOrderTracking = async (orderId, forceRefresh = false) => {
+    if (!forceRefresh && expandedTrackingOrderId === orderId) {
+      setExpandedTrackingOrderId(null);
+      return;
+    }
+    setExpandedTrackingOrderId(orderId);
+    setTrackingLoadingId(orderId);
+    setTrackingErrorById((prev) => ({ ...prev, [orderId]: '' }));
+    const res = await fetchOrderTracking(orderId);
+    if (res.success && res.tracking) {
+      setTrackingByOrderId((prev) => ({ ...prev, [orderId]: res.tracking }));
+    } else {
+      setTrackingErrorById((prev) => ({
+        ...prev,
+        [orderId]: res.message || 'Failed to load order tracking.',
+      }));
+    }
+    setTrackingLoadingId(null);
+  };
+
+  const handleCreateOrderSubmit = async (e) => {
     e.preventDefault();
+    setCreateError('');
     if (selectedItems.length === 0) {
-      alert('Please select at least one product for the client order.');
+      setCreateError('Please select at least one active product from the SKFF catalog.');
       return;
     }
 
-    createWorkerOrder({
-      ...clientOrderForm,
-      items: selectedItems,
-      totalAmount: calculateTotal()
-    });
+    setIsCreatingOrder(true);
+    try {
+      const result = await createWorkerOrder({
+        customerName: clientOrderForm.customerName,
+        customerEmail: clientOrderForm.email,
+        customerPhone: clientOrderForm.phone,
+        deliveryAddress: clientOrderForm.shippingAddress,
+        items: selectedItems,
+        notes: [
+          clientOrderForm.companyName ? `Company: ${clientOrderForm.companyName}` : '',
+          clientOrderForm.clientNotes,
+        ]
+          .filter(Boolean)
+          .join(' | '),
+      });
 
-    // Reset form
-    setClientOrderForm({
-      customerName: '',
-      companyName: '',
-      email: '',
-      phone: '',
-      shippingAddress: '',
-      paymentType: 'Purchase Order Credit 30 Days',
-      clientNotes: ''
-    });
-    setActiveTab('my-orders');
+      if (!result?.success) {
+        setCreateError(result?.message || 'Failed to create client order.');
+        return;
+      }
+
+      setClientOrderForm({
+        customerName: '',
+        companyName: '',
+        email: '',
+        phone: '',
+        shippingAddress: '',
+        paymentType: 'Purchase Order Credit 30 Days',
+        clientNotes: '',
+      });
+      setSelectedItems([]);
+      setActiveTab('my-orders');
+    } finally {
+      setIsCreatingOrder(false);
+    }
   };
 
   const filteredCatalog = products.filter(
@@ -163,12 +274,16 @@ export default function WorkerDashboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="bg-amber-400 text-amber-950 text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full">
-                Worker / Manager Portal
+                Sales Executive Portal
               </span>
-              <span className="text-amber-200 text-xs font-semibold">• {currentWorker.department}</span>
+              {currentWorker?.department && (
+                <span className="text-amber-200 text-xs font-semibold">• {currentWorker.department}</span>
+              )}
             </div>
-            <h1 className="font-serif-skff text-2xl md:text-3xl font-bold mt-1">{currentWorker.name}</h1>
-            <p className="text-xs text-amber-100 font-medium mt-0.5">{currentWorker.title} ({currentWorker.email})</p>
+            <h1 className="font-serif-skff text-2xl md:text-3xl font-bold mt-1">{currentWorker?.name || 'Sales Executive'}</h1>
+            <p className="text-xs text-amber-100 font-medium mt-0.5">
+              {currentWorker?.title ? `${currentWorker.title} (${currentWorker?.email})` : currentWorker?.email}
+            </p>
           </div>
         </div>
 
@@ -189,14 +304,17 @@ export default function WorkerDashboardPage() {
         <div className="lg:col-span-3 bg-white border border-[#F0E1E4] rounded-3xl p-4 shadow-sm space-y-2">
           
           <div className="p-3 bg-amber-50 border border-amber-100 rounded-2xl mb-2 text-xs text-amber-900 font-medium">
-            <span className="font-bold block text-amber-950">Logged in as Worker</span>
-            <span className="text-[10px] text-amber-800">You have access to log client requirements, generate sales orders, and track order fulfillment.</span>
+            <span className="font-bold block text-amber-950">Logged in as Sales Executive</span>
+            <span className="text-[10px] text-amber-800">Manage client orders, track shipments, respond to quotes, request samples, and inspect live stock.</span>
           </div>
 
           {[
-            { id: 'my-orders', label: `My Assigned Orders (${workerOrders.length})`, icon: ShoppingBag },
+            { id: 'my-orders', label: `My Orders (${ordersPagination?.totalRecords || workerOrders.length})`, icon: ShoppingBag },
             { id: 'create-order', label: 'Create Client Order', icon: PlusCircle },
-            { id: 'catalog-lookup', label: 'SKFF Catalog Lookup', icon: Package }
+            { id: 'quotes', label: `My Quotations (${quotationsPagination?.totalRecords || quoteRequests.length})`, icon: Sparkles },
+            { id: 'samples', label: `My Sample Requests (${samplePagination?.totalRecords || sampleRequests.length})`, icon: FlaskConical },
+            { id: 'catalog-lookup', label: `Catalog & Inventory (${productsPagination?.totalRecords || products.length})`, icon: Package },
+            { id: 'wishlist', label: `Saved Wishlist (${wishlist.length})`, icon: Heart }
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -223,20 +341,75 @@ export default function WorkerDashboardPage() {
           {/* TAB 1: MY ASSIGNED & CREATED ORDERS */}
           {activeTab === 'my-orders' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">My Assigned Client Orders</h2>
-                  <p className="text-xs text-[#555A6E] mt-0.5">Orders logged by you or assigned to your sales desk by Admin.</p>
+                  <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">My Sales Orders</h2>
+                  <p className="text-xs text-[#555A6E] mt-0.5">Orders created by your sales desk with live status and shipment tracking.</p>
                 </div>
-                <button
-                  onClick={() => setActiveTab('create-order')}
-                  className="bg-amber-700 hover:bg-amber-800 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleFilterOrders(ordersPagination?.currentPage || 1)}
+                    className="bg-[#FAF7F5] border border-gray-200 hover:border-amber-600 text-[#2D3142] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('create-order')}
+                    className="bg-amber-700 hover:bg-amber-800 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                  >
+                    <PlusCircle className="w-4 h-4" /> Create New Order
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Search order #, customer, SKU..."
+                  className="flex-1 text-xs p-2.5 bg-[#FAF7F5] border border-gray-200 rounded-xl focus:outline-none focus:border-amber-600"
+                />
+                <select
+                  value={orderStatusFilter}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value;
+                    setOrderStatusFilter(nextStatus);
+                    void handleFilterOrders(1, nextStatus, orderSearch);
+                  }}
+                  className="text-xs p-2.5 bg-[#FAF7F5] border border-gray-200 rounded-xl font-semibold text-[#2D3142]"
                 >
-                  <PlusCircle className="w-4 h-4" /> Create New Order
+                  <option value="ALL">All Statuses</option>
+                  {ORDER_STATUS_LIST.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleFilterOrders(1, orderStatusFilter, orderSearch)}
+                  className="bg-amber-700 hover:bg-amber-800 text-white px-4 py-2 rounded-xl text-xs font-bold"
+                >
+                  Filter
                 </button>
               </div>
 
-              {workerOrders.length === 0 ? (
+              {ordersLoading ? (
+                <div className="bg-[#FAF7F5] rounded-3xl border border-gray-200 p-10 flex items-center justify-center gap-2 text-xs text-[#555A6E]">
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
+                  <span>Loading sales orders...</span>
+                </div>
+              ) : ordersError ? (
+                <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 flex items-center justify-between gap-3 text-xs text-rose-800">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{ordersError}</span>
+                  </div>
+                  <button type="button" onClick={() => handleFilterOrders(1)} className="font-bold underline">
+                    Retry
+                  </button>
+                </div>
+              ) : workerOrders.length === 0 ? (
                 <div className="text-center py-12 bg-[#FAF7F5] rounded-3xl border border-dashed border-gray-300">
                   <ShoppingBag className="w-10 h-10 text-gray-400 mx-auto mb-2" />
                   <h3 className="font-bold text-sm text-[#2D3142]">No Client Orders Found</h3>
@@ -244,65 +417,123 @@ export default function WorkerDashboardPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {workerOrders.map((ord) => (
-                    <div key={ord.id} className="border border-gray-200 rounded-2xl p-5 text-xs space-y-3 hover:border-amber-300 transition-colors">
-                      
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-                        <div>
+                  {workerOrders.map((ord) => {
+                    const detailOrder = orderDetailsById[ord.id] || ord;
+                    const isDetailOpen = expandedDetailOrderId === ord.id;
+                    const isTrackingOpen = expandedTrackingOrderId === ord.id;
+
+                    return (
+                      <div key={ord.id} className="border border-gray-200 rounded-2xl p-5 text-xs space-y-3 hover:border-amber-300 transition-colors">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-[#2D3142] text-sm">{ord.orderNumber || ord.id}</span>
+                              <span className="text-[10px] text-gray-400 font-mono">Date: {ord.date}</span>
+                            </div>
+                            <span className="text-[#555A6E] block font-medium mt-0.5">
+                              Client: <strong>{ord.customerName}</strong> ({ord.customerEmail})
+                            </span>
+                          </div>
+
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-[#2D3142] text-sm">{ord.id}</span>
-                            <span className="text-[10px] text-gray-400 font-mono">Date: {ord.date}</span>
+                            <span className="text-[10px] uppercase font-bold text-gray-500">Status:</span>
+                            <span className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider ${getOrderStatusBadgeClass(ord.status)}`}>
+                              {ord.status}
+                            </span>
                           </div>
-                          <span className="text-[#555A6E] block font-medium mt-0.5">
-                            Client: <strong>{ord.customerName}</strong> ({ord.companyName})
-                          </span>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] uppercase font-bold text-gray-500">Order Workflow Status:</span>
-                          <span className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider ${
-                            ord.status === 'Submitted'
-                              ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                              : ord.status === 'Claimed'
-                              ? 'bg-blue-100 text-blue-900 border border-blue-300'
-                              : ord.status === 'Processing'
-                              ? 'bg-purple-100 text-purple-900 border border-purple-300'
-                              : ord.status === 'Confirmed'
-                              ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                              : ord.status === 'Completed'
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-gray-100 text-gray-800'
-                          }`}>
-                            {ord.status}
-                          </span>
+                        {/* Items details */}
+                        <div className="bg-[#FAF7F5] p-3 rounded-xl space-y-1.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">Ordered Items & Quantities:</span>
+                          {ord.items.map((it, idx) => (
+                            <div key={idx} className="flex justify-between items-center text-xs text-[#2D3142]">
+                              <span>• {it.productName || it.name} ({it.packSize || 'Standard'}) x {it.quantity}</span>
+                              <span className="font-bold text-gray-700">{formatCurrency(it.lineTotal ?? it.unitPrice * it.quantity)}</span>
+                            </div>
+                          ))}
                         </div>
-                      </div>
 
-                      {/* Items details */}
-                      <div className="bg-[#FAF7F5] p-3 rounded-xl space-y-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">Ordered Items & Quantities:</span>
-                        {ord.items.map((it, idx) => (
-                          <div key={idx} className="flex justify-between items-center text-xs text-[#2D3142]">
-                            <span>• {it.name} ({it.packSize}) x {it.quantity}</span>
-                            <span className="font-bold text-gray-700">{formatCurrency(it.price * it.quantity)}</span>
+                        {/* Notes & Specs */}
+                        {ord.notes && (
+                          <div className="text-gray-600 italic bg-amber-50/50 p-2.5 rounded-xl border border-amber-100 font-mono text-[11px]">
+                            <strong>Client Requirements / Notes:</strong> "{ord.notes}"
                           </div>
-                        ))}
-                      </div>
+                        )}
 
-                      {/* Notes & Specs */}
-                      {ord.clientNotes && (
-                        <div className="text-gray-600 italic bg-amber-50/50 p-2.5 rounded-xl border border-amber-100 font-mono text-[11px]">
-                          <strong>Client Requirements / Notes:</strong> "{ord.clientNotes}"
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-gray-500">
+                          <span>Contact: {ord.customerEmail} | {ord.customerPhone}</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleOrderDetail(ord.id)}
+                              className="px-3 py-1.5 rounded-xl border border-gray-200 bg-[#FAF7F5] text-[#2D3142] font-bold inline-flex items-center gap-1"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> {isDetailOpen ? 'Hide Details' : 'Details'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleLoadOrderTracking(ord.id)}
+                              className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold inline-flex items-center gap-1"
+                            >
+                              <Truck className="w-3.5 h-3.5" /> {isTrackingOpen ? 'Hide Tracking' : 'Track Order'}
+                            </button>
+                            <span className="font-bold text-[#D92550] text-sm ml-1">Total: {formatCurrency(ord.totalAmount)}</span>
+                          </div>
                         </div>
-                      )}
 
-                      <div className="flex items-center justify-between pt-1 text-[11px] text-gray-500">
-                        <span>Contact: {ord.email} | {ord.phone}</span>
-                        <span className="font-bold text-[#D92550] text-sm">Total: {formatCurrency(ord.totalAmount)}</span>
+                        {isDetailOpen && (
+                          <div className="bg-[#FAF7F5] border border-gray-200 rounded-2xl p-4 space-y-1.5 text-xs">
+                            {detailLoadingId === ord.id ? (
+                              <span>Loading order details...</span>
+                            ) : detailErrorById[ord.id] ? (
+                              <span className="text-rose-700">{detailErrorById[ord.id]}</span>
+                            ) : (
+                              <>
+                                <p><strong>Delivery Address:</strong> {detailOrder.deliveryAddress}</p>
+                                <p><strong>Subtotal:</strong> {formatCurrency(detailOrder.subtotal)} • <strong>Server Total:</strong> {formatCurrency(detailOrder.totalAmount)}</p>
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {isTrackingOpen && (
+                          <OrderTrackingPanel
+                            trackingData={trackingByOrderId[ord.id]}
+                            loading={trackingLoadingId === ord.id}
+                            error={trackingErrorById[ord.id]}
+                            onRefresh={() => handleLoadOrderTracking(ord.id, true)}
+                          />
+                        )}
                       </div>
+                    );
+                  })}
 
+                  {ordersPagination?.totalPages > 1 && (
+                    <div className="flex items-center justify-between pt-2 text-xs">
+                      <span className="text-[#555A6E]">
+                        Page {ordersPagination.currentPage} of {ordersPagination.totalPages} ({ordersPagination.totalRecords} total)
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={!ordersPagination.hasPrevPage}
+                          onClick={() => handleFilterOrders(ordersPagination.currentPage - 1)}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!ordersPagination.hasNextPage}
+                          onClick={() => handleFilterOrders(ordersPagination.currentPage + 1)}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
             </div>
@@ -375,9 +606,10 @@ export default function WorkerDashboardPage() {
                   </div>
 
                   <div>
-                    <label className="block font-bold mb-1 text-[#2D3142]">Delivery / Shipping Address</label>
+                    <label className="block font-bold mb-1 text-[#2D3142]">Delivery / Shipping Address *</label>
                     <textarea
                       rows={2}
+                      required
                       value={clientOrderForm.shippingAddress}
                       onChange={(e) => setClientOrderForm({ ...clientOrderForm, shippingAddress: e.target.value })}
                       placeholder="Enter plant or R&D facility address..."
@@ -439,14 +671,19 @@ export default function WorkerDashboardPage() {
                       onChange={(e) => {
                         const target = products.find((p) => p.id === e.target.value);
                         if (target) handleAddItem(target);
+                        e.target.value = '';
                       }}
                       defaultValue=""
                       className="w-full p-2.5 bg-white border border-gray-300 rounded-xl"
                     >
                       <option value="" disabled>-- Select a Flavour or Fragrance product --</option>
                       {products.slice(0, 50).map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.sku}) — {formatCurrency(p.price || 500)}
+                        <option
+                          key={p.id}
+                          value={p.id}
+                          disabled={p.availabilityStatus === 'OUT_OF_STOCK'}
+                        >
+                          {p.name} ({p.sku}) — {formatCurrency(p.price)} {p.availabilityStatus === 'OUT_OF_STOCK' ? '[OUT OF STOCK]' : ''}
                         </option>
                       ))}
                     </select>
@@ -465,19 +702,35 @@ export default function WorkerDashboardPage() {
                   />
                 </div>
 
+                {createError && (
+                  <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-2.5 text-xs text-rose-800">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{createError}</span>
+                  </div>
+                )}
+
                 {/* Submit Order Footer */}
                 <div className="flex items-center justify-between pt-4 border-t border-gray-200">
                   <div>
-                    <span className="text-xs text-gray-500 block">Total Calculated Order Value:</span>
+                    <span className="text-xs text-gray-500 block">Estimated Subtotal (Server-verified on submit):</span>
                     <span className="font-serif-skff font-bold text-2xl text-[#D92550]">{formatCurrency(calculateTotal())}</span>
                   </div>
 
                   <button
                     type="submit"
-                    className="bg-amber-700 hover:bg-amber-800 text-white px-8 py-3 rounded-xl font-bold text-xs uppercase tracking-wider shadow-md flex items-center gap-2"
+                    disabled={isCreatingOrder}
+                    className="bg-amber-700 hover:bg-amber-800 text-white px-8 py-3 rounded-xl font-bold text-xs uppercase tracking-wider shadow-md flex items-center gap-2 disabled:opacity-60"
                   >
-                    Submit Order to Admin Team
-                    <ChevronRight className="w-4 h-4" />
+                    {isCreatingOrder ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Submitting Order...
+                      </>
+                    ) : (
+                      <>
+                        Submit Order to Admin Team
+                        <ChevronRight className="w-4 h-4" />
+                      </>
+                    )}
                   </button>
                 </div>
 
@@ -485,40 +738,252 @@ export default function WorkerDashboardPage() {
             </div>
           )}
 
-          {/* TAB 3: CATALOG LOOKUP */}
+          {/* TAB 3: QUOTATIONS (SALES EXECUTIVE OWN) */}
+          {activeTab === 'quotes' && <QuotationsSection mode="USER" accentTheme="amber" />}
+
+          {/* TAB 4: SAMPLE REQUESTS (SALES EXECUTIVE OWN) */}
+          {activeTab === 'samples' && <SampleRequestsSection mode="USER" accentTheme="amber" />}
+
+          {/* TAB 5: CATALOG & INVENTORY LOOKUP (READ-ONLY FOR SALES EXECUTIVE) */}
           {activeTab === 'catalog-lookup' && (
             <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">SKFF Product Catalogue Lookup</h2>
-                  <p className="text-xs text-[#555A6E]">Browse products, SKUs, pack sizes and prices when advising clients.</p>
+                  <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">SKFF Catalog & Inventory Lookup</h2>
+                  <p className="text-xs text-[#555A6E]">
+                    Browse live formulations, SKUs, stock availability, and save items to your wishlist.
+                  </p>
                 </div>
 
-                <div className="relative max-w-xs w-full">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void fetchProducts({
+                      page: productsPagination?.currentPage || 1,
+                      limit: 20,
+                      category: catalogCategory,
+                      search: catalogSearch,
+                    });
+                    void fetchInventory({ page: 1, limit: 20, category: catalogCategory, search: catalogSearch });
+                  }}
+                  className="bg-[#FAF7F5] border border-gray-200 hover:border-amber-600 text-[#2D3142] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="text"
                     value={catalogSearch}
                     onChange={(e) => setCatalogSearch(e.target.value)}
-                    placeholder="Search name or SKU..."
-                    className="w-full pl-9 pr-4 py-2 bg-[#FAF7F5] border border-gray-300 rounded-xl text-xs"
+                    placeholder="Search product name or SKU..."
+                    className="w-full pl-9 pr-4 py-2.5 bg-[#FAF7F5] border border-gray-300 rounded-xl text-xs"
                   />
                 </div>
+                <select
+                  value={catalogCategory}
+                  onChange={(e) => {
+                    const nextCat = e.target.value;
+                    setCatalogCategory(nextCat);
+                    void fetchProducts({ page: 1, limit: 20, category: nextCat, search: catalogSearch });
+                  }}
+                  className="text-xs p-2.5 bg-[#FAF7F5] border border-gray-300 rounded-xl font-semibold text-[#2D3142]"
+                >
+                  <option value="ALL">All Categories</option>
+                  <option value="FLAVOURS">Flavours</option>
+                  <option value="FRAGRANCES">Fragrances</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    fetchProducts({ page: 1, limit: 20, category: catalogCategory, search: catalogSearch })
+                  }
+                  className="bg-amber-700 hover:bg-amber-800 text-white px-4 py-2 rounded-xl text-xs font-bold"
+                >
+                  Search
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[600px] overflow-y-auto pr-1">
-                {filteredCatalog.slice(0, 40).map((p) => (
-                  <div key={p.id} className="border border-gray-200 rounded-2xl p-4 flex gap-3 hover:border-amber-300 transition-colors">
-                    <img src={p.image} alt={p.name} className="w-16 h-16 rounded-xl object-cover shrink-0" />
-                    <div className="text-xs space-y-1">
-                      <span className="bg-[#FCE7EC] text-[#D92550] text-[9px] font-bold px-2 py-0.5 rounded uppercase">{p.category}</span>
-                      <h4 className="font-bold text-[#2D3142]">{p.name}</h4>
-                      <p className="text-gray-500 text-[10px] font-mono">SKU: {p.sku}</p>
-                      <p className="font-bold text-[#D92550]">{formatCurrency(p.price || 500)} / {p.packSizes ? p.packSizes[0] : 'kg'}</p>
-                    </div>
+              {productsLoading ? (
+                <div className="bg-[#FAF7F5] border border-gray-200 rounded-2xl p-8 flex items-center justify-center gap-2 text-xs text-[#555A6E]">
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
+                  <span>Loading live catalog & inventory...</span>
+                </div>
+              ) : productsError ? (
+                <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs text-rose-800">
+                  <span>{productsError}</span>
+                  <button
+                    type="button"
+                    onClick={() => fetchProducts({ page: 1, limit: 20 })}
+                    className="font-bold underline"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : filteredCatalog.length === 0 ? (
+                <div className="text-center py-10 bg-[#FAF7F5] rounded-2xl border border-dashed border-gray-300 text-xs text-[#555A6E]">
+                  No catalog products found matching your search.
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {filteredCatalog.map((p) => {
+                      const invMatch = inventoryByProductId.get(String(p.id));
+                      const stockQty = invMatch?.stockQuantity ?? p.stockQuantity ?? 0;
+                      const availLabel = invMatch?.availability || p.availability;
+                      const wish = isWishlisted(p.id);
+                      return (
+                        <div key={p.id} className="border border-gray-200 rounded-2xl p-4 flex gap-3 hover:border-amber-300 transition-colors">
+                          {p.image ? (
+                            <img src={p.image} alt={p.name} className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                          ) : (
+                            <div className="w-16 h-16 rounded-xl bg-[#FAF7F5] border border-gray-200 flex items-center justify-center text-[10px] font-bold text-[#8A90A3] shrink-0">
+                              SKFF
+                            </div>
+                          )}
+                          <div className="text-xs space-y-1 flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="bg-[#FCE7EC] text-[#D92550] text-[9px] font-bold px-2 py-0.5 rounded uppercase">
+                                {p.categoryLabel || p.category}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void toggleWishlist(p.id)}
+                                title={wish ? 'Remove from Wishlist' : 'Save to Wishlist'}
+                                className={`p-1 rounded-full border transition-colors ${
+                                  wish
+                                    ? 'bg-[#FCE7EC] border-[#F9D5E1] text-[#D92550]'
+                                    : 'bg-white border-gray-200 text-gray-400 hover:text-[#D92550]'
+                                }`}
+                              >
+                                <Heart className={`w-3.5 h-3.5 ${wish ? 'fill-current' : ''}`} />
+                              </button>
+                            </div>
+                            <h4 className="font-bold text-[#2D3142] truncate">{p.name}</h4>
+                            <p className="text-gray-500 text-[10px] font-mono">SKU: {p.sku}</p>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                              <span className="font-bold text-[#D92550]">
+                                {formatCurrency(p.price)} / {p.packSizes?.length ? p.packSizes[0] : 'unit'}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF7F5] border border-gray-200 text-[#2D3142]">
+                                {availLabel} ({stockQty})
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
+
+                  {productsPagination?.totalPages > 1 && (
+                    <div className="flex items-center justify-between pt-2 text-xs">
+                      <span className="text-[#555A6E]">
+                        Page {productsPagination.currentPage} of {productsPagination.totalPages} ({productsPagination.totalRecords} total)
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={!productsPagination.hasPrevPage}
+                          onClick={() =>
+                            fetchProducts({
+                              page: productsPagination.currentPage - 1,
+                              limit: 20,
+                              category: catalogCategory,
+                              search: catalogSearch,
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!productsPagination.hasNextPage}
+                          onClick={() =>
+                            fetchProducts({
+                              page: productsPagination.currentPage + 1,
+                              limit: 20,
+                              category: catalogCategory,
+                              search: catalogSearch,
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* TAB 6: SALES EXECUTIVE WISHLIST */}
+          {activeTab === 'wishlist' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">Saved Product Wishlist</h2>
+                  <p className="text-xs text-[#555A6E]">Your personal saved SKFF formulations from MongoDB.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fetchWishlist()}
+                  className="bg-[#FAF7F5] border border-gray-200 hover:border-amber-600 text-[#2D3142] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                </button>
               </div>
+
+              {wishlistLoading ? (
+                <div className="bg-[#FAF7F5] border border-gray-200 rounded-2xl p-8 flex items-center justify-center gap-2 text-xs text-[#555A6E]">
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
+                  <span>Loading wishlist...</span>
+                </div>
+              ) : wishlistError ? (
+                <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between text-xs text-rose-800">
+                  <span>{wishlistError}</span>
+                  <button type="button" onClick={() => fetchWishlist()} className="font-bold underline">
+                    Retry
+                  </button>
+                </div>
+              ) : wishlistProducts.length === 0 ? (
+                <div className="text-center py-10 bg-[#FAF7F5] rounded-2xl border border-dashed border-gray-300 text-xs text-[#555A6E]">
+                  Your wishlist is empty. Save products from Catalog Lookup or Products pages.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {wishlistProducts.map((p) => (
+                    <div key={p.id} className="border border-gray-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase text-[#D92550]">{p.categoryLabel || p.category}</span>
+                        <h4 className="font-bold text-xs text-[#2D3142] truncate">{p.name}</h4>
+                        <p className="text-[10px] font-mono text-gray-500">SKU: {p.sku} • {p.availability}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => navigateTo('product-detail', p.id)}
+                          className="text-xs font-bold text-[#2D3142] underline"
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleWishlist(p.id)}
+                          className="px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

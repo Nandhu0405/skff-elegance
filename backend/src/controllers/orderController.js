@@ -11,6 +11,13 @@ import {
   notifyAdminNewOrder,
   notifyCustomerOrderStatus,
 } from '../services/emailService.js';
+import { parsePaginationParams, buildPaginationMeta } from '../utils/pagination.js';
+import {
+  TEXT_LIMITS,
+  validateTextField,
+  validateHttpUrl,
+  parsePositiveIntegerInput,
+} from '../utils/textValidation.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -20,14 +27,6 @@ function generateOrderNumber() {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const randomPart = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `ORD-${datePart}-${randomPart}`;
-}
-
-function isPositiveInteger(value) {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
-}
-
-function isNonNegativeNumber(value) {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 function isTransactionUnsupportedError(error) {
@@ -72,15 +71,6 @@ function aggregateItemQuantities(items) {
   return Array.from(map.entries()).map(([productId, quantity]) => ({ productId, quantity }));
 }
 
-function isValidHttpUrl(value) {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
 function sanitizeTrackingUpdates(rawTracking) {
   if (!rawTracking || typeof rawTracking !== 'object' || Array.isArray(rawTracking)) {
     const err = new Error('tracking must be an object.');
@@ -91,21 +81,33 @@ function sanitizeTrackingUpdates(rawTracking) {
   const updates = {};
 
   if (rawTracking.carrier !== undefined) {
-    if (typeof rawTracking.carrier !== 'string') {
-      const err = new Error('tracking.carrier must be a string.');
+    const carrierCheck = validateTextField(
+      rawTracking.carrier,
+      'tracking.carrier',
+      TEXT_LIMITS.CARRIER,
+      { allowEmpty: true }
+    );
+    if (carrierCheck.error) {
+      const err = new Error(carrierCheck.error);
       err.statusCode = 400;
       throw err;
     }
-    updates.carrier = rawTracking.carrier.trim();
+    updates.carrier = carrierCheck.value;
   }
 
   if (rawTracking.trackingNumber !== undefined) {
-    if (typeof rawTracking.trackingNumber !== 'string') {
-      const err = new Error('tracking.trackingNumber must be a string.');
+    const trackingNumberCheck = validateTextField(
+      rawTracking.trackingNumber,
+      'tracking.trackingNumber',
+      TEXT_LIMITS.TRACKING_NUMBER,
+      { allowEmpty: true }
+    );
+    if (trackingNumberCheck.error) {
+      const err = new Error(trackingNumberCheck.error);
       err.statusCode = 400;
       throw err;
     }
-    updates.trackingNumber = rawTracking.trackingNumber.trim();
+    updates.trackingNumber = trackingNumberCheck.value;
   }
 
   if (rawTracking.trackingUrl !== undefined) {
@@ -115,12 +117,17 @@ function sanitizeTrackingUpdates(rawTracking) {
       throw err;
     }
     const trimmedUrl = rawTracking.trackingUrl.trim();
-    if (trimmedUrl && !isValidHttpUrl(trimmedUrl)) {
-      const err = new Error('tracking.trackingUrl must be a valid http or https URL.');
-      err.statusCode = 400;
-      throw err;
+    if (trimmedUrl) {
+      const urlCheck = validateHttpUrl(trimmedUrl, 'tracking.trackingUrl');
+      if (!urlCheck.valid) {
+        const err = new Error(urlCheck.message);
+        err.statusCode = 400;
+        throw err;
+      }
+      updates.trackingUrl = urlCheck.url;
+    } else {
+      updates.trackingUrl = '';
     }
-    updates.trackingUrl = trimmedUrl;
   }
 
   if (rawTracking.estimatedDeliveryDate !== undefined) {
@@ -263,8 +270,23 @@ async function applyTransitionWithInventory(order, targetStatus, detailUpdates =
             throw err;
           }
 
+          const previousStatus = updatedProduct.availabilityStatus;
+          let statusChangedTo = null;
+          if (
+            updatedProduct.stockQuantity === 0 &&
+            updatedProduct.availabilityStatus === AVAILABILITY_STATUSES.IN_STOCK
+          ) {
+            // Do not leave IN_STOCK at 0 stock and do not force OUT_OF_STOCK automatically
+            statusChangedTo = AVAILABILITY_STATUSES.AVAILABLE_ON_REQUEST;
+            await Product.findByIdAndUpdate(
+              productId,
+              { $set: { availabilityStatus: statusChangedTo } },
+              session ? { session } : undefined
+            );
+          }
+
           if (!inTransaction) {
-            deductedInFallback.push({ productId, quantity });
+            deductedInFallback.push({ productId, quantity, previousStatus, statusChangedTo });
           }
         }
 
@@ -274,7 +296,10 @@ async function applyTransitionWithInventory(order, targetStatus, detailUpdates =
         for (const { productId, quantity } of aggregated) {
           await Product.findByIdAndUpdate(
             productId,
-            { $inc: { stockQuantity: quantity } },
+            {
+              $inc: { stockQuantity: quantity },
+              $set: { availabilityStatus: AVAILABILITY_STATUSES.IN_STOCK },
+            },
             session ? { session } : undefined
           );
         }
@@ -297,7 +322,11 @@ async function applyTransitionWithInventory(order, targetStatus, detailUpdates =
     } catch (error) {
       if (!inTransaction && deductedInFallback.length > 0) {
         for (const entry of deductedInFallback) {
-          await Product.findByIdAndUpdate(entry.productId, { $inc: { stockQuantity: entry.quantity } });
+          const rollbackUpdate = { $inc: { stockQuantity: entry.quantity } };
+          if (entry.statusChangedTo && entry.previousStatus) {
+            rollbackUpdate.$set = { availabilityStatus: entry.previousStatus };
+          }
+          await Product.findByIdAndUpdate(entry.productId, rollbackUpdate);
         }
       }
       throw error;
@@ -313,27 +342,49 @@ export async function createOrder(req, res) {
   try {
     const body = req.body || {};
     const customerName = body.customerName;
-    const customerEmail = body.customerEmail ?? body.email;
-    const customerPhone = body.customerPhone ?? body.phone;
-    const deliveryAddress = body.deliveryAddress ?? body.shippingAddress;
+    const customerEmail = body.customerEmail !== undefined ? body.customerEmail : body.email;
+    const customerPhone = body.customerPhone !== undefined ? body.customerPhone : body.phone;
+    const deliveryAddress =
+      body.deliveryAddress !== undefined ? body.deliveryAddress : body.shippingAddress;
     const items = body.items;
-    const notes = body.notes ?? body.clientNotes ?? '';
+    const rawNotes = body.notes !== undefined ? body.notes : body.clientNotes;
 
-    if (!customerName || !String(customerName).trim()) {
-      return res.status(400).json({ success: false, message: 'customerName is required.' });
+    const nameCheck = validateTextField(customerName, 'customerName', TEXT_LIMITS.CUSTOMER_NAME, {
+      required: true,
+    });
+    if (nameCheck.error) {
+      return res.status(400).json({ success: false, message: nameCheck.error });
     }
-    if (!customerEmail || !String(customerEmail).trim()) {
-      return res.status(400).json({ success: false, message: 'customerEmail is required.' });
+    const emailCheck = validateTextField(customerEmail, 'customerEmail', TEXT_LIMITS.EMAIL, {
+      required: true,
+    });
+    if (emailCheck.error) {
+      return res.status(400).json({ success: false, message: emailCheck.error });
     }
-    const normalizedEmail = String(customerEmail).trim().toLowerCase();
+    const normalizedEmail = emailCheck.value.toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       return res.status(400).json({ success: false, message: 'Please provide a valid customerEmail.' });
     }
-    if (!customerPhone || !String(customerPhone).trim()) {
-      return res.status(400).json({ success: false, message: 'customerPhone is required.' });
+    const phoneCheck = validateTextField(customerPhone, 'customerPhone', TEXT_LIMITS.PHONE, {
+      required: true,
+    });
+    if (phoneCheck.error) {
+      return res.status(400).json({ success: false, message: phoneCheck.error });
     }
-    if (!deliveryAddress || !String(deliveryAddress).trim()) {
-      return res.status(400).json({ success: false, message: 'deliveryAddress is required.' });
+    const addressCheck = validateTextField(
+      deliveryAddress,
+      'deliveryAddress',
+      TEXT_LIMITS.DELIVERY_ADDRESS,
+      { required: true }
+    );
+    if (addressCheck.error) {
+      return res.status(400).json({ success: false, message: addressCheck.error });
+    }
+    const notesCheck = validateTextField(rawNotes, 'notes', TEXT_LIMITS.NOTES, {
+      allowEmpty: true,
+    });
+    if (notesCheck.error) {
+      return res.status(400).json({ success: false, message: notesCheck.error });
     }
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Order must include at least one item.' });
@@ -345,8 +396,7 @@ export async function createOrder(req, res) {
     for (let i = 0; i < items.length; i += 1) {
       const rawItem = items[i] || {};
       const productId = rawItem.productId ?? rawItem.product;
-      const quantity = Number(rawItem.quantity);
-      const unitPrice = Number(rawItem.unitPrice ?? rawItem.price);
+      const quantity = parsePositiveIntegerInput(rawItem.quantity);
 
       if (!productId || !mongoose.Types.ObjectId.isValid(String(productId))) {
         return res.status(400).json({
@@ -354,16 +404,23 @@ export async function createOrder(req, res) {
           message: `Invalid product ID at item index ${i}.`,
         });
       }
-      if (!isPositiveInteger(quantity)) {
+      if (quantity === null) {
         return res.status(400).json({
           success: false,
           message: `Item quantity at index ${i} must be an integer >= 1.`,
         });
       }
-      if (!isNonNegativeNumber(unitPrice)) {
+
+      const packSizeCheck = validateTextField(
+        rawItem.packSize,
+        `Item packSize at index ${i}`,
+        TEXT_LIMITS.PACK_SIZE,
+        { allowEmpty: true }
+      );
+      if (packSizeCheck.error) {
         return res.status(400).json({
           success: false,
-          message: `Item unitPrice at index ${i} must be a non-negative number.`,
+          message: packSizeCheck.error,
         });
       }
 
@@ -371,9 +428,8 @@ export async function createOrder(req, res) {
       requestedByProduct.set(idStr, (requestedByProduct.get(idStr) || 0) + quantity);
       parsedItems.push({
         productId: idStr,
-        packSize: rawItem.packSize ? String(rawItem.packSize).trim() : '',
+        packSize: packSizeCheck.value ?? '',
         quantity,
-        unitPrice: Number(unitPrice.toFixed(2)),
       });
     }
 
@@ -393,6 +449,16 @@ export async function createOrder(req, res) {
         return res.status(400).json({
           success: false,
           message: `Product "${product.productName}" (${product.sku}) is inactive and cannot be ordered.`,
+        });
+      }
+      if (
+        typeof product.price !== 'number' ||
+        !Number.isFinite(product.price) ||
+        product.price < 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `Product "${product.productName}" (${product.sku}) does not have a valid configured price.`,
         });
       }
       if (product.availabilityStatus === AVAILABILITY_STATUSES.OUT_OF_STOCK) {
@@ -415,7 +481,8 @@ export async function createOrder(req, res) {
     let subtotal = 0;
     const orderItems = parsedItems.map((item) => {
       const product = productMap.get(item.productId);
-      const lineTotal = Number((item.unitPrice * item.quantity).toFixed(2));
+      const authoritativeUnitPrice = Number(product.price.toFixed(2));
+      const lineTotal = Number((authoritativeUnitPrice * item.quantity).toFixed(2));
       subtotal += lineTotal;
       return {
         product: product._id,
@@ -423,7 +490,7 @@ export async function createOrder(req, res) {
         sku: product.sku,
         packSize: item.packSize,
         quantity: item.quantity,
-        unitPrice: item.unitPrice,
+        unitPrice: authoritativeUnitPrice,
         lineTotal,
       };
     });
@@ -433,17 +500,17 @@ export async function createOrder(req, res) {
 
     const order = await Order.create({
       orderNumber: generateOrderNumber(),
-      customerName: String(customerName).trim(),
+      customerName: nameCheck.value,
       customerEmail: normalizedEmail,
-      customerPhone: String(customerPhone).trim(),
-      deliveryAddress: String(deliveryAddress).trim(),
+      customerPhone: phoneCheck.value,
+      deliveryAddress: addressCheck.value,
       items: orderItems,
       subtotal,
       totalAmount,
       status: ORDER_STATUSES.PENDING,
       stockDeducted: false,
       stockRestored: false,
-      notes: notes ? String(notes).trim() : '',
+      notes: notesCheck.value ?? '',
       createdBy: req.user._id,
       createdByRole: req.user.role,
       statusHistory: [buildStatusHistoryEntry(ORDER_STATUSES.PENDING, req.user, 'Order created.')],
@@ -475,6 +542,11 @@ export async function createOrder(req, res) {
  */
 export async function getAllOrders(req, res) {
   try {
+    const pagination = parsePaginationParams(req.query);
+    if (pagination.error) {
+      return res.status(400).json({ success: false, message: pagination.error });
+    }
+
     const { search, q, status } = req.query || {};
     const filter = {};
 
@@ -507,13 +579,23 @@ export async function getAllOrders(req, res) {
       ];
     }
 
-    const orders = await Order.find(filter)
-      .populate('createdBy', 'name email username role')
-      .sort({ createdAt: -1 });
+    const [totalRecords, orders] = await Promise.all([
+      Order.countDocuments(filter),
+      Order.find(filter)
+        .populate('createdBy', 'name email username role')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+    ]);
 
     return res.status(200).json({
       success: true,
       count: orders.length,
+      pagination: buildPaginationMeta({
+        totalRecords,
+        page: pagination.page,
+        limit: pagination.limit,
+      }),
       orders,
     });
   } catch {
@@ -617,14 +699,25 @@ export async function updateOrder(req, res) {
     }
 
     if (customerName !== undefined) {
-      if (!String(customerName).trim()) {
-        return res.status(400).json({ success: false, message: 'customerName cannot be empty.' });
+      const check = validateTextField(customerName, 'customerName', TEXT_LIMITS.CUSTOMER_NAME, {
+        required: true,
+        emptyError: 'customerName cannot be empty.',
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
       }
-      detailUpdates.customerName = String(customerName).trim();
+      detailUpdates.customerName = check.value;
     }
 
     if (customerEmail !== undefined) {
-      const normalizedEmail = String(customerEmail).trim().toLowerCase();
+      const check = validateTextField(customerEmail, 'customerEmail', TEXT_LIMITS.EMAIL, {
+        required: true,
+        emptyError: 'Invalid customerEmail format.',
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
+      }
+      const normalizedEmail = check.value.toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
         return res.status(400).json({ success: false, message: 'Invalid customerEmail format.' });
       }
@@ -632,21 +725,47 @@ export async function updateOrder(req, res) {
     }
 
     if (customerPhone !== undefined) {
-      if (!String(customerPhone).trim()) {
-        return res.status(400).json({ success: false, message: 'customerPhone cannot be empty.' });
+      const check = validateTextField(customerPhone, 'customerPhone', TEXT_LIMITS.PHONE, {
+        required: true,
+        emptyError: 'customerPhone cannot be empty.',
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
       }
-      detailUpdates.customerPhone = String(customerPhone).trim();
+      detailUpdates.customerPhone = check.value;
     }
 
     if (deliveryAddress !== undefined) {
-      if (!String(deliveryAddress).trim()) {
-        return res.status(400).json({ success: false, message: 'deliveryAddress cannot be empty.' });
+      const check = validateTextField(
+        deliveryAddress,
+        'deliveryAddress',
+        TEXT_LIMITS.DELIVERY_ADDRESS,
+        {
+          required: true,
+          emptyError: 'deliveryAddress cannot be empty.',
+        }
+      );
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
       }
-      detailUpdates.deliveryAddress = String(deliveryAddress).trim();
+      detailUpdates.deliveryAddress = check.value;
     }
 
     if (notes !== undefined) {
-      detailUpdates.notes = notes ? String(notes).trim() : '';
+      const check = validateTextField(notes, 'notes', TEXT_LIMITS.NOTES, {
+        allowEmpty: true,
+      });
+      if (check.error) {
+        return res.status(400).json({ success: false, message: check.error });
+      }
+      detailUpdates.notes = check.value;
+    }
+
+    const statusNoteCheck = validateTextField(statusNote, 'statusNote', TEXT_LIMITS.STATUS_NOTE, {
+      allowEmpty: true,
+    });
+    if (statusNoteCheck.error) {
+      return res.status(400).json({ success: false, message: statusNoteCheck.error });
     }
 
     let targetStatus = order.status;
@@ -676,7 +795,7 @@ export async function updateOrder(req, res) {
       hasDetailUpdate ? detailUpdates : null,
       {
         actor: req.user,
-        statusNote: statusNote ? String(statusNote).trim() : '',
+        statusNote: statusNoteCheck.value ?? '',
       }
     );
 
@@ -729,8 +848,15 @@ export async function updateOrderStatus(req, res) {
     }
 
     const { status, statusNote, tracking } = body;
-    if (!status || !String(status).trim()) {
+    if (!status || typeof status !== 'string' || !status.trim()) {
       return res.status(400).json({ success: false, message: 'status is required.' });
+    }
+
+    const statusNoteCheck = validateTextField(statusNote, 'statusNote', TEXT_LIMITS.STATUS_NOTE, {
+      allowEmpty: true,
+    });
+    if (statusNoteCheck.error) {
+      return res.status(400).json({ success: false, message: statusNoteCheck.error });
     }
 
     const targetStatus = normalizeOrderStatus(status);
@@ -751,7 +877,7 @@ export async function updateOrderStatus(req, res) {
 
     const updatedOrder = await applyTransitionWithInventory(order, targetStatus, null, {
       actor: req.user,
-      statusNote: statusNote ? String(statusNote).trim() : '',
+      statusNote: statusNoteCheck.value ?? '',
       trackingUpdates,
     });
 
@@ -771,6 +897,10 @@ export async function updateOrderStatus(req, res) {
   } catch (error) {
     if (error.statusCode) {
       return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    if (error.name === 'ValidationError') {
+      const firstMsg = Object.values(error.errors)[0]?.message || 'Invalid order status data.';
+      return res.status(400).json({ success: false, message: firstMsg });
     }
     return res.status(500).json({
       success: false,

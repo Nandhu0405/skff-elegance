@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { TEXT_LIMITS, legacySafeMaxLengthValidator } from '../utils/textValidation.js';
 
 export const USER_ROLES = {
   ADMIN: 'ADMIN',
@@ -20,6 +21,34 @@ export function normalizeRole(role) {
   return null;
 }
 
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_UTF8_BYTES = 72;
+
+/**
+ * Validates a plain-text password for creation and password updates/resets.
+ */
+export function validatePassword(password) {
+  if (typeof password !== 'string' || password.length === 0 || password.trim().length === 0) {
+    return {
+      valid: false,
+      message: 'Password is required and cannot be empty or contain only whitespace.',
+    };
+  }
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return {
+      valid: false,
+      message: `Password must be at least ${PASSWORD_MIN_LENGTH} characters long.`,
+    };
+  }
+  if (Buffer.byteLength(password, 'utf8') > PASSWORD_MAX_UTF8_BYTES) {
+    return {
+      valid: false,
+      message: `Password must not exceed ${PASSWORD_MAX_UTF8_BYTES} UTF-8 bytes.`,
+    };
+  }
+  return { valid: true };
+}
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -36,6 +65,9 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
+      validate: legacySafeMaxLengthValidator('email', TEXT_LIMITS.EMAIL, {
+        label: 'Email address',
+      }),
     },
     username: {
       type: String,
@@ -43,15 +75,23 @@ const userSchema = new mongoose.Schema(
       sparse: true,
       lowercase: true,
       trim: true,
+      validate: legacySafeMaxLengthValidator('username', TEXT_LIMITS.USERNAME, {
+        label: 'Username',
+      }),
     },
     password: {
       type: String,
       required: [true, 'Password is required'],
-      minlength: [6, 'Password must be at least 6 characters'],
+      minlength: [PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters long`],
+      validate: {
+        validator: (value) => validatePassword(value).valid,
+        message: (props) => validatePassword(props.value).message,
+      },
       select: false,
     },
     role: {
       type: String,
+      set: (value) => normalizeRole(value) || value,
       enum: {
         values: Object.values(USER_ROLES),
         message: 'Role must be ADMIN or SALES_EXECUTIVE',
@@ -63,20 +103,33 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('title', TEXT_LIMITS.USER_TITLE, {
+        label: 'Title',
+      }),
     },
     phone: {
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('phone', TEXT_LIMITS.PHONE, {
+        label: 'Phone',
+      }),
     },
     department: {
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('department', TEXT_LIMITS.DEPARTMENT, {
+        label: 'Department',
+      }),
     },
     isActive: {
       type: Boolean,
       default: true,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
   },
   {
@@ -85,6 +138,7 @@ const userSchema = new mongoose.Schema(
       transform(_doc, ret) {
         ret.id = ret._id;
         delete ret.password;
+        delete ret.tokenVersion;
         delete ret.__v;
         return ret;
       },
@@ -93,6 +147,7 @@ const userSchema = new mongoose.Schema(
       transform(_doc, ret) {
         ret.id = ret._id;
         delete ret.password;
+        delete ret.tokenVersion;
         delete ret.__v;
         return ret;
       },

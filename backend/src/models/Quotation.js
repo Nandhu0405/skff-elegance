@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { TEXT_LIMITS, legacySafeMaxLengthValidator } from '../utils/textValidation.js';
 
 export const QUOTATION_STATUSES = {
   NEW: 'NEW',
@@ -43,12 +44,20 @@ const quotationItemSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Product name is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('productName', TEXT_LIMITS.PRODUCT_NAME, {
+        isSubdoc: true,
+        label: 'Product name',
+      }),
     },
     sku: {
       type: String,
       required: [true, 'Product SKU is required'],
       uppercase: true,
       trim: true,
+      validate: legacySafeMaxLengthValidator('sku', TEXT_LIMITS.SKU, {
+        isSubdoc: true,
+        label: 'Product SKU',
+      }),
     },
     quantity: {
       type: Number,
@@ -59,6 +68,10 @@ const quotationItemSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('packSize', TEXT_LIMITS.PACK_SIZE, {
+        isSubdoc: true,
+        label: 'Pack size',
+      }),
     },
     unitPrice: {
       type: Number,
@@ -96,6 +109,9 @@ const quotationSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Customer name is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('customerName', TEXT_LIMITS.CUSTOMER_NAME, {
+        label: 'Customer name',
+      }),
     },
     customerEmail: {
       type: String,
@@ -103,21 +119,33 @@ const quotationSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid customer email address'],
+      validate: legacySafeMaxLengthValidator('customerEmail', TEXT_LIMITS.EMAIL, {
+        label: 'Customer email',
+      }),
     },
     customerPhone: {
       type: String,
       required: [true, 'Customer phone is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('customerPhone', TEXT_LIMITS.PHONE, {
+        label: 'Customer phone',
+      }),
     },
     companyName: {
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('companyName', TEXT_LIMITS.COMPANY_NAME, {
+        label: 'Company name',
+      }),
     },
     deliveryAddress: {
       type: String,
       required: [true, 'Delivery address is required'],
       trim: true,
+      validate: legacySafeMaxLengthValidator('deliveryAddress', TEXT_LIMITS.DELIVERY_ADDRESS, {
+        label: 'Delivery address',
+      }),
     },
     items: {
       type: [quotationItemSchema],
@@ -142,11 +170,17 @@ const quotationSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('notes', TEXT_LIMITS.NOTES, {
+        label: 'Notes',
+      }),
     },
     adminNotes: {
       type: String,
       trim: true,
       default: '',
+      validate: legacySafeMaxLengthValidator('adminNotes', TEXT_LIMITS.NOTES, {
+        label: 'Admin notes',
+      }),
     },
     status: {
       type: String,

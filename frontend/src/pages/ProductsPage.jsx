@@ -1,11 +1,17 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import ProductCard from '../components/ProductCard';
-import { Search, Filter, SlidersHorizontal, ArrowUpDown, Sparkles, X, Layers } from 'lucide-react';
+import { Search, Sparkles, X, Layers, AlertCircle, Lock } from 'lucide-react';
 
 export default function ProductsPage() {
   const { 
-    products, 
+    products,
+    productsPagination,
+    productsLoading,
+    productsError,
+    fetchProducts,
+    auth,
+    navigateTo,
     searchQuery, 
     setSearchQuery, 
     categoryFilter, 
@@ -16,7 +22,7 @@ export default function ProductsPage() {
   } = useApp();
 
   const [sortBy, setSortBy] = useState('popular');
-  const [quoteFilter, setQuoteFilter] = useState('ALL'); // ALL, PRICED, QUOTE_ONLY
+  const [availabilityFilter, setAvailabilityFilter] = useState(''); // '', IN_STOCK, AVAILABLE_ON_REQUEST, OUT_OF_STOCK
   const [currentPageNum, setCurrentPageNum] = useState(1);
   const itemsPerPage = 8;
 
@@ -46,46 +52,43 @@ export default function ProductsPage() {
     'Fragrance Ingredients & Industrial Fragrances'
   ];
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchProducts({
+        page: currentPageNum,
+        limit: itemsPerPage,
+        search: searchQuery,
+        category: categoryFilter,
+        availabilityStatus: availabilityFilter,
+      });
+    }, searchQuery ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [auth?.role, currentPageNum, searchQuery, categoryFilter, availabilityFilter, fetchProducts]);
+
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      // Main Category Match
-      if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
-
-      // Subcategory Match
-      if (subCategoryFilter !== 'ALL' && p.subcategory !== subCategoryFilter) return false;
-
-      // Quote Filter Match
-      if (quoteFilter === 'PRICED' && (p.quoteRequired || p.price === null)) return false;
-      if (quoteFilter === 'QUOTE_ONLY' && !p.quoteRequired && p.price !== null) return false;
-
-      // Search Match across name, SKU, category, subcategory, application, description
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchName = p.name.toLowerCase().includes(query);
-        const matchSku = p.sku.toLowerCase().includes(query);
-        const matchCat = p.category.toLowerCase().includes(query);
-        const matchSub = p.subcategory.toLowerCase().includes(query);
-        const matchDesc = p.shortDescription.toLowerCase().includes(query);
-        const matchApp = p.applications ? p.applications.some(a => a.toLowerCase().includes(query)) : false;
-        return matchName || matchSku || matchCat || matchSub || matchDesc || matchApp;
+    const list = products.filter((p) => {
+      if (subCategoryFilter !== 'ALL') {
+        const subClean = subCategoryFilter.toLowerCase();
+        const matchesApp = Array.isArray(p.applications)
+          ? p.applications.some((a) => a.toLowerCase().includes(subClean))
+          : false;
+        const matchesSub = p.subcategory && p.subcategory.toLowerCase() === subClean;
+        const matchesDesc = p.description && p.description.toLowerCase().includes(subClean);
+        if (!matchesApp && !matchesSub && !matchesDesc) return false;
       }
-
       return true;
-    }).sort((a, b) => {
-      if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
-      if (sortBy === 'name-desc') return b.name.localeCompare(a.name);
-      if (sortBy === 'price-low') return (a.price || 99999) - (b.price || 99999);
-      if (sortBy === 'price-high') return (b.price || 0) - (a.price || 0);
-      return b.rating - a.rating; // default popular
     });
-  }, [products, categoryFilter, subCategoryFilter, quoteFilter, searchQuery, sortBy]);
 
-  // Pagination logic
-  const totalPages = Math.ceil(filteredProducts.length / itemsPerPage) || 1;
-  const paginatedProducts = filteredProducts.slice(
-    (currentPageNum - 1) * itemsPerPage,
-    currentPageNum * itemsPerPage
-  );
+    if (sortBy === 'name-asc') return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    if (sortBy === 'name-desc') return [...list].sort((a, b) => b.name.localeCompare(a.name));
+    if (sortBy === 'price-low') return [...list].sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
+    if (sortBy === 'price-high') return [...list].sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
+    return list;
+  }, [products, subCategoryFilter, sortBy]);
+
+  const totalRecords = productsPagination?.totalRecords ?? filteredProducts.length;
+  const totalPages = Math.max(productsPagination?.totalPages || 1, 1);
+  const paginatedProducts = filteredProducts;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
@@ -155,19 +158,20 @@ export default function ProductsPage() {
             ))}
           </div>
 
-          {/* Pricing / Quote Type Filter & Sort Dropdown */}
+          {/* Availability Filter & Sort Dropdown */}
           <div className="flex items-center gap-3">
             <select
-              value={quoteFilter}
+              value={availabilityFilter}
               onChange={(e) => {
-                setQuoteFilter(e.target.value);
+                setAvailabilityFilter(e.target.value);
                 setCurrentPageNum(1);
               }}
               className="text-xs bg-[#FAF7F5] border border-gray-200 rounded-xl px-3 py-2 text-[#2D3142] focus:outline-none focus:border-[#D92550]"
             >
-              <option value="ALL">All Pricing Types</option>
-              <option value="PRICED">Online Price Available</option>
-              <option value="QUOTE_ONLY">Custom RFQ Required</option>
+              <option value="">All Availability</option>
+              <option value="IN_STOCK">In Stock</option>
+              <option value="AVAILABLE_ON_REQUEST">Available on Request</option>
+              <option value="OUT_OF_STOCK">Out of Stock</option>
             </select>
 
             <select
@@ -175,7 +179,7 @@ export default function ProductsPage() {
               onChange={(e) => setSortBy(e.target.value)}
               className="text-xs bg-[#FAF7F5] border border-gray-200 rounded-xl px-3 py-2 text-[#2D3142] focus:outline-none focus:border-[#D92550]"
             >
-              <option value="popular">Sort: Featured & Popular</option>
+              <option value="popular">Sort: Latest Catalog</option>
               <option value="name-asc">Sort: Name (A-Z)</option>
               <option value="name-desc">Sort: Name (Z-A)</option>
               <option value="price-low">Sort: Price (Low to High)</option>
@@ -215,7 +219,8 @@ export default function ProductsPage() {
       {/* Results Info & RFQ Callout */}
       <div className="flex items-center justify-between text-xs text-[#555A6E]">
         <p>
-          Showing <span className="font-bold text-[#2D3142]">{filteredProducts.length}</span> products matching your criteria
+          Showing <span className="font-bold text-[#2D3142]">{paginatedProducts.length}</span> of{' '}
+          <span className="font-bold text-[#2D3142]">{totalRecords}</span> products matching your criteria
         </p>
 
         <button
@@ -228,7 +233,46 @@ export default function ProductsPage() {
       </div>
 
       {/* PRODUCT GRID (Desktop 4-col, Tablet 2-col, Mobile 1-col) */}
-      {paginatedProducts.length > 0 ? (
+      {productsLoading ? (
+        <div className="bg-white border border-[#F0E1E4] rounded-3xl p-12 text-center text-xs font-semibold text-[#555A6E]">
+          Loading catalog products from SKFF backend...
+        </div>
+      ) : productsError ? (
+        <div className="bg-white border border-[#F0E1E4] rounded-3xl p-12 text-center space-y-4">
+          <div className="w-16 h-16 bg-[#FDF2F4] text-[#D92550] rounded-full flex items-center justify-center mx-auto">
+            {auth?.role ? <AlertCircle className="w-8 h-8" /> : <Lock className="w-8 h-8" />}
+          </div>
+          <h3 className="font-serif-skff text-2xl font-bold text-[#1F2421]">
+            {auth?.role ? 'Unable to Load Catalog' : 'Portal Sign-In Required'}
+          </h3>
+          <p className="text-xs text-[#555A6E] max-w-md mx-auto">{productsError}</p>
+          <div className="flex justify-center gap-3">
+            {!auth?.role ? (
+              <button
+                onClick={() => navigateTo('login')}
+                className="bg-[#D92550] text-white px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider"
+              >
+                Go to Portal Login
+              </button>
+            ) : (
+              <button
+                onClick={() =>
+                  void fetchProducts({
+                    page: currentPageNum,
+                    limit: itemsPerPage,
+                    search: searchQuery,
+                    category: categoryFilter,
+                    availabilityStatus: availabilityFilter,
+                  })
+                }
+                className="bg-[#D92550] text-white px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider"
+              >
+                Retry Loading Products
+              </button>
+            )}
+          </div>
+        </div>
+      ) : paginatedProducts.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {paginatedProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
@@ -248,7 +292,8 @@ export default function ProductsPage() {
               setSearchQuery('');
               setCategoryFilter('ALL');
               setSubCategoryFilter('ALL');
-              setQuoteFilter('ALL');
+              setAvailabilityFilter('');
+              setCurrentPageNum(1);
             }}
             className="bg-[#D92550] text-white px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider"
           >

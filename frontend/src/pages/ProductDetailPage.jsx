@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatCurrency } from '../utils/formatCurrency';
+import { apiGet, getAuthToken } from '../utils/api';
+import { mapBackendProduct } from '../utils/productMapper';
 import ProductCard from '../components/ProductCard';
 import { 
   Heart, 
@@ -10,18 +12,20 @@ import {
   ShieldCheck, 
   ArrowLeft, 
   Package, 
-  FileText, 
   FlaskConical, 
-  Share2, 
   Minus, 
   Plus, 
-  Info 
+  AlertCircle,
+  Clock,
+  Lock
 } from 'lucide-react';
 
 export default function ProductDetailPage() {
   const { 
     products, 
     selectedProductId, 
+    fetchProductById,
+    auth,
     navigateTo, 
     addToCart, 
     wishlist, 
@@ -29,22 +33,127 @@ export default function ProductDetailPage() {
     openRFQModal 
   } = useApp();
 
-  const product = products.find((p) => p.id === selectedProductId) || products[0];
+  const targetId = selectedProductId || products[0]?.id || null;
+  const cachedProduct = targetId ? products.find((p) => p.id === targetId || p._id === targetId) || null : null;
 
-  const [selectedPackSize, setSelectedPackSize] = useState(
-    product.packSizes ? product.packSizes[0] : 'Standard'
-  );
+  const [product, setProduct] = useState(cachedProduct);
+  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [loading, setLoading] = useState(Boolean(targetId && getAuthToken()));
+  const [errorMsg, setErrorMsg] = useState(null);
+
+  const [selectedPackSize, setSelectedPackSize] = useState('Standard');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState('specs');
-  const [selectedImage, setSelectedImage] = useState(product.image);
+  const [selectedImage, setSelectedImage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!getAuthToken()) {
+      setProduct(null);
+      setRelatedProducts([]);
+      setLoading(false);
+      setErrorMsg('Please sign in via Portal Login (Admin or Sales Executive) to view product details.');
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!targetId) {
+      setProduct(null);
+      setLoading(false);
+      setErrorMsg('No product selected.');
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+    (async () => {
+      const res = await fetchProductById(targetId);
+      if (cancelled) return;
+
+      if (!res.success || !res.product) {
+        setProduct(null);
+        setErrorMsg(res.message || 'Failed to load product details.');
+        setLoading(false);
+        return;
+      }
+
+      const loaded = res.product;
+      setProduct(loaded);
+      setSelectedPackSize(loaded.packSizes?.length ? loaded.packSizes[0] : 'Standard');
+      setSelectedImage(loaded.image || '');
+      setQuantity(1);
+      setLoading(false);
+
+      try {
+        const relRes = await apiGet('/products', {
+          query: { category: loaded.categoryLabel, page: 1, limit: 5 },
+        });
+        if (cancelled) return;
+        const relMapped = Array.isArray(relRes?.products)
+          ? relRes.products
+              .map(mapBackendProduct)
+              .filter((p) => p && p.id !== loaded.id)
+              .slice(0, 4)
+          : [];
+        setRelatedProducts(relMapped);
+      } catch {
+        if (!cancelled) setRelatedProducts([]);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [targetId, auth?.role, fetchProductById]);
+
+  if (loading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-xs font-semibold text-[#555A6E]">
+        Loading product details from SKFF backend...
+      </div>
+    );
+  }
+
+  if (errorMsg || !product) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 text-center space-y-4">
+        <div className="bg-white border border-[#F0E1E4] rounded-3xl p-10 shadow-sm space-y-4 max-w-md mx-auto">
+          <div className="w-14 h-14 bg-[#FDF2F4] text-[#D92550] rounded-full flex items-center justify-center mx-auto">
+            {auth?.role ? <AlertCircle className="w-7 h-7" /> : <Lock className="w-7 h-7" />}
+          </div>
+          <h2 className="font-serif-skff text-2xl font-bold text-[#1F2421]">
+            {auth?.role ? 'Product Unavailable' : 'Portal Sign-In Required'}
+          </h2>
+          <p className="text-xs text-[#555A6E]">{errorMsg || 'Product not found.'}</p>
+          <div className="flex justify-center gap-3 pt-2">
+            {!auth?.role ? (
+              <button
+                onClick={() => navigateTo('login')}
+                className="bg-[#D92550] text-white px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider"
+              >
+                Go to Portal Login
+              </button>
+            ) : (
+              <button
+                onClick={() => navigateTo('products')}
+                className="bg-[#D92550] text-white px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider"
+              >
+                Back to Product Catalog
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const isWish = wishlist.includes(product.id);
   const isQuoteOnly = product.quoteRequired || product.price === null;
-
-  // Find related products in same category
-  const relatedProducts = products
-    .filter((p) => p.category === product.category && p.id !== product.id)
-    .slice(0, 4);
+  const isOutOfStock = product.availabilityStatus === 'OUT_OF_STOCK';
+  const isOnRequest = product.availabilityStatus === 'AVAILABLE_ON_REQUEST';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-12">
@@ -65,11 +174,18 @@ export default function ProductDetailPage() {
         {/* Left: Gallery */}
         <div className="lg:col-span-6 space-y-4">
           <div className="relative aspect-4/3 bg-[#FAF7F5] rounded-2xl overflow-hidden border border-[#F0E1E4]">
-            <img
-              src={selectedImage || product.image}
-              alt={product.name}
-              className="w-full h-full object-cover"
-            />
+            {selectedImage || product.image ? (
+              <img
+                src={selectedImage || product.image}
+                alt={product.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-[#8A90A3] gap-2">
+                <Package className="w-12 h-12 text-[#D92550]/40" />
+                <span className="text-xs font-semibold uppercase tracking-wider">{product.categoryLabel || product.category}</span>
+              </div>
+            )}
             
             <button
               onClick={() => toggleWishlist(product.id)}
@@ -122,10 +238,27 @@ export default function ProductDetailPage() {
             </p>
 
             <div className="pt-2 flex items-center gap-4 text-xs">
-              <span className="flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                <CheckCircle2 className="w-3.5 h-3.5" /> {product.availability}
+              <span
+                className={`flex items-center gap-1 font-semibold px-2.5 py-1 rounded-full border ${
+                  isOutOfStock
+                    ? 'text-red-700 bg-red-50 border-red-200'
+                    : isOnRequest
+                    ? 'text-amber-800 bg-amber-50 border-amber-200'
+                    : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                }`}
+              >
+                {isOutOfStock ? (
+                  <AlertCircle className="w-3.5 h-3.5" />
+                ) : isOnRequest ? (
+                  <Clock className="w-3.5 h-3.5" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                {product.availability}
               </span>
-              <span className="text-[#8A90A3]">MOQ: <strong className="text-[#2D3142]">{product.moq}</strong></span>
+              <span className="text-[#8A90A3]">
+                Available Stock: <strong className="text-[#2D3142]">{product.stockQuantity ?? 0}</strong>
+              </span>
             </div>
           </div>
 
@@ -203,7 +336,7 @@ export default function ProductDetailPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               {isQuoteOnly ? (
                 <button
-                  onClick={() => openRFQModal(product)}
+                  onClick={() => openRFQModal(product, 'QUOTE')}
                   className="w-full sm:col-span-2 bg-gradient-to-r from-amber-600 to-amber-700 text-white hover:opacity-95 py-3.5 rounded-2xl text-xs font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2"
                 >
                   <Sparkles className="w-4 h-4 text-amber-200" /> Request Custom Quote
@@ -211,14 +344,15 @@ export default function ProductDetailPage() {
               ) : (
                 <>
                   <button
+                    disabled={isOutOfStock}
                     onClick={() => addToCart(product, quantity, selectedPackSize)}
-                    className="w-full bg-[#D92550] hover:bg-[#C11B43] text-white py-3 rounded-2xl text-xs font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2"
+                    className="w-full bg-[#D92550] hover:bg-[#C11B43] disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-3 rounded-2xl text-xs font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2"
                   >
-                    <ShoppingBag className="w-4 h-4" /> Add to Cart
+                    <ShoppingBag className="w-4 h-4" /> {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
                   </button>
 
                   <button
-                    onClick={() => openRFQModal(product)}
+                    onClick={() => openRFQModal(product, 'SAMPLE')}
                     className="w-full bg-white hover:bg-gray-50 border border-[#D92550] text-[#D92550] py-3 rounded-2xl text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2"
                   >
                     <FlaskConical className="w-4 h-4" /> Request Sample
@@ -289,47 +423,66 @@ export default function ProductDetailPage() {
 
         {/* Tab Content */}
         <div className="pt-2">
-          {activeTab === 'specs' && product.specifications && (
+          {activeTab === 'specs' && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {Object.entries(product.specifications).map(([key, val]) => (
-                <div key={key} className="bg-[#FAF7F5] p-4 rounded-2xl border border-gray-100">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#8A90A3] block">
-                    {key.replace(/([A-Z])/g, ' $1').trim()}
-                  </span>
-                  <span className="text-xs font-bold text-[#2D3142] mt-0.5 block">{val}</span>
-                </div>
-              ))}
+              <div className="bg-[#FAF7F5] p-4 rounded-2xl border border-gray-100">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8A90A3] block">SKU / Code</span>
+                <span className="text-xs font-bold text-[#2D3142] mt-0.5 block font-mono">{product.sku}</span>
+              </div>
+              <div className="bg-[#FAF7F5] p-4 rounded-2xl border border-gray-100">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8A90A3] block">Category</span>
+                <span className="text-xs font-bold text-[#2D3142] mt-0.5 block">{product.categoryLabel || product.category}</span>
+              </div>
+              <div className="bg-[#FAF7F5] p-4 rounded-2xl border border-gray-100">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8A90A3] block">Availability</span>
+                <span className="text-xs font-bold text-[#2D3142] mt-0.5 block">{product.availability}</span>
+              </div>
+              <div className="bg-[#FAF7F5] p-4 rounded-2xl border border-gray-100">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8A90A3] block">Stock Quantity</span>
+                <span className="text-xs font-bold text-[#2D3142] mt-0.5 block">{product.stockQuantity ?? 0}</span>
+              </div>
+              <div className="bg-[#FAF7F5] p-4 rounded-2xl border border-gray-100">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8A90A3] block">Pack Sizes</span>
+                <span className="text-xs font-bold text-[#2D3142] mt-0.5 block">
+                  {product.packSizes?.length ? product.packSizes.join(', ') : 'Standard'}
+                </span>
+              </div>
             </div>
           )}
 
           {activeTab === 'desc' && (
             <div className="space-y-4 max-w-3xl text-xs text-[#555A6E] leading-relaxed">
-              <p>{product.detailedDescription}</p>
-              <p>
-                Created in accordance with strict international quality norms, this formulation undergoes rigorous gas chromatography and sensory panel evaluations to guarantee consistent batch-to-batch organoleptic reproducibility.
-              </p>
+              <p>{product.description || product.detailedDescription}</p>
             </div>
           )}
 
-          {activeTab === 'apps' && product.applications && (
-            <div className="flex flex-wrap gap-3">
-              {product.applications.map((app) => (
-                <div key={app} className="bg-[#FDF2F4] border border-[#F9D5E1] text-[#D92550] px-4 py-2 rounded-2xl text-xs font-bold flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" /> {app}
-                </div>
-              ))}
-            </div>
+          {activeTab === 'apps' && (
+            product.applications?.length > 0 ? (
+              <div className="flex flex-wrap gap-3">
+                {product.applications.map((app) => (
+                  <div key={app} className="bg-[#FDF2F4] border border-[#F9D5E1] text-[#D92550] px-4 py-2 rounded-2xl text-xs font-bold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" /> {app}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#8A90A3]">No specific applications listed for this product.</p>
+            )
           )}
 
           {activeTab === 'storage' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="bg-[#FAF7F5] p-5 rounded-2xl border border-gray-100">
-                <span className="font-bold text-[#2D3142] block mb-1">Standard Packaging</span>
-                <p className="text-[#555A6E]">{product.packaging}</p>
+                <span className="font-bold text-[#2D3142] block mb-1">Standard Pack Sizes</span>
+                <p className="text-[#555A6E]">
+                  {product.packSizes?.length ? product.packSizes.join(', ') : 'Contact sales desk for pack sizes.'}
+                </p>
               </div>
               <div className="bg-[#FAF7F5] p-5 rounded-2xl border border-gray-100">
-                <span className="font-bold text-[#2D3142] block mb-1">Recommended Storage</span>
-                <p className="text-[#555A6E]">{product.storage}</p>
+                <span className="font-bold text-[#2D3142] block mb-1">Inventory Status</span>
+                <p className="text-[#555A6E]">
+                  {product.availability} (Stock Quantity: {product.stockQuantity ?? 0})
+                </p>
               </div>
             </div>
           )}

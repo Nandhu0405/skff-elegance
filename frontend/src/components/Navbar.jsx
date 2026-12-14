@@ -41,7 +41,12 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const isSalesExec =
+    auth?.role === 'SALES_EXECUTIVE' || auth?.role === 'WORKER' || auth?.role === 'SALES_MANAGER';
+  const accountTargetPage =
+    auth?.role === 'ADMIN' ? 'admin' : isSalesExec ? 'worker-dashboard' : 'account';
+  const accountLabel =
+    auth?.role === 'ADMIN' ? 'Admin' : isSalesExec ? 'Sales Portal' : 'Account';
   const wishlistCount = wishlist.length;
 
   const navLinks = [
@@ -97,13 +102,13 @@ export default function Navbar() {
                 <ShieldCheck className="w-3 h-3" />
                 Admin Dashboard
               </button>
-            ) : auth?.role === 'WORKER' ? (
+            ) : isSalesExec ? (
               <button 
                 onClick={() => navigateTo('worker-dashboard')} 
                 className="bg-amber-400 text-amber-950 px-2.5 py-0.5 rounded-full font-extrabold text-[10px] tracking-wider uppercase transition-all shadow-xs flex items-center gap-1 hover:bg-amber-300"
               >
                 <Briefcase className="w-3 h-3" />
-                Worker Dashboard
+                Sales Executive Dashboard
               </button>
             ) : (
               <button 
@@ -111,7 +116,7 @@ export default function Navbar() {
                 className="bg-white/20 hover:bg-white/30 text-white px-2.5 py-0.5 rounded-full font-bold text-[10px] tracking-wider uppercase transition-all flex items-center gap-1"
               >
                 <ShieldCheck className="w-3 h-3 text-amber-200" />
-                Portal Login (Admin / Worker)
+                Portal Login (Admin / Sales Exec)
               </button>
             )}
           </div>
@@ -209,17 +214,17 @@ export default function Navbar() {
 
             {/* User Account Icon */}
             <button
-              onClick={() => handleNavClick(isAdminMode ? 'admin' : 'account')}
+              onClick={() => handleNavClick(accountTargetPage)}
               aria-label="User Account"
               className={`p-2 rounded-full transition-colors relative flex items-center gap-1.5 ${
-                currentPage === 'account' || currentPage === 'admin'
+                currentPage === 'account' || currentPage === 'admin' || currentPage === 'worker-dashboard'
                   ? 'text-[#D92550] bg-[#FCE7EC]'
                   : 'text-[#4A4E69] hover:text-[#D92550] hover:bg-[#FDF2F4]'
               }`}
             >
               <User className="w-5 h-5" />
               <span className="hidden md:inline text-xs font-semibold">
-                {isAdminMode ? 'Admin' : 'Account'}
+                {accountLabel}
               </span>
             </button>
 
@@ -281,14 +286,23 @@ export default function Navbar() {
 
               <button
                 onClick={() => {
-                  setIsAdminMode(!isAdminMode);
                   setIsMobileMenuOpen(false);
-                  navigateTo(isAdminMode ? 'home' : 'admin');
+                  if (auth?.role === 'ADMIN') {
+                    navigateTo('admin');
+                  } else if (isSalesExec) {
+                    navigateTo('worker-dashboard');
+                  } else {
+                    navigateTo('login');
+                  }
                 }}
                 className="w-full bg-[#FDF2F4] text-[#D92550] border border-[#F9D5E1] py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
               >
                 <ShieldCheck className="w-4 h-4" />
-                {isAdminMode ? 'Switch to Customer View' : 'Open Admin Dashboard'}
+                {auth?.role === 'ADMIN'
+                  ? 'Open Admin Dashboard'
+                  : isSalesExec
+                  ? 'Open Sales Executive Portal'
+                  : 'Portal Login'}
               </button>
             </div>
           </div>

@@ -1,13 +1,44 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import ProductCard from '../components/ProductCard';
-import { Utensils, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react';
+import { apiGet, getAuthToken } from '../utils/api';
+import { mapBackendProduct } from '../utils/productMapper';
+import { Utensils, Sparkles, CheckCircle2, ArrowRight, Lock, AlertCircle } from 'lucide-react';
 
 export default function FlavoursPage() {
-  const { products, navigateTo, openRFQModal } = useApp();
+  const { auth, navigateTo, openRFQModal } = useApp();
   const [selectedSubcat, setSelectedSubcat] = useState('ALL');
+  const [flavourProducts, setFlavourProducts] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
 
-  const flavourProducts = products.filter((p) => p.category === 'FLAVOURS');
+  const loadFlavours = useCallback(async () => {
+    if (!getAuthToken()) {
+      setFlavourProducts([]);
+      setErrorMsg('Please sign in via Portal Login (Admin or Sales Executive) to view Flavour formulations.');
+      return;
+    }
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiGet('/products', {
+        query: { category: 'Flavours', page: 1, limit: 50 },
+      });
+      const mapped = Array.isArray(res?.products)
+        ? res.products.map(mapBackendProduct).filter(Boolean)
+        : [];
+      setFlavourProducts(mapped);
+    } catch (err) {
+      setFlavourProducts([]);
+      setErrorMsg(err?.message || 'Failed to load Flavours catalog.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFlavours();
+  }, [auth?.role, loadFlavours]);
 
   const categories = [
     { name: 'ALL', label: 'All Flavours' },
@@ -22,7 +53,12 @@ export default function FlavoursPage() {
 
   const displayedProducts = flavourProducts.filter((p) => {
     if (selectedSubcat === 'ALL') return true;
-    return p.subcategory === selectedSubcat;
+    const term = selectedSubcat.toLowerCase();
+    return (
+      p.subcategory?.toLowerCase() === term ||
+      p.applications?.some((a) => a.toLowerCase().includes(term.split(' ')[0])) ||
+      p.description?.toLowerCase().includes(term.split(' ')[0])
+    );
   });
 
   return (
@@ -90,11 +126,43 @@ export default function FlavoursPage() {
           <span className="text-xs text-[#8A90A3] font-semibold">{displayedProducts.length} Products</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {displayedProducts.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
+        {loading ? (
+          <div className="bg-white border border-[#F0E1E4] rounded-3xl p-12 text-center text-xs font-semibold text-[#555A6E]">
+            Loading Flavour formulations from backend...
+          </div>
+        ) : errorMsg ? (
+          <div className="bg-white border border-[#F0E1E4] rounded-3xl p-10 text-center space-y-3">
+            <div className="w-12 h-12 bg-[#FDF2F4] text-[#D92550] rounded-full flex items-center justify-center mx-auto">
+              {auth?.role ? <AlertCircle className="w-6 h-6" /> : <Lock className="w-6 h-6" />}
+            </div>
+            <p className="text-xs text-[#555A6E] max-w-md mx-auto">{errorMsg}</p>
+            {!auth?.role ? (
+              <button
+                onClick={() => navigateTo('login')}
+                className="bg-[#D92550] text-white px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider"
+              >
+                Go to Portal Login
+              </button>
+            ) : (
+              <button
+                onClick={() => void loadFlavours()}
+                className="bg-[#D92550] text-white px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        ) : displayedProducts.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {displayedProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white border border-[#F0E1E4] rounded-3xl p-10 text-center text-xs text-[#555A6E]">
+            No Flavour products found for the current filter.
+          </div>
+        )}
       </div>
 
       {/* Custom Flavour Banner */}
